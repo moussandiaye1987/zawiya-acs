@@ -554,7 +554,7 @@ serie('RAPPELS MENSUELS');
 
   const mail = APPELS.mails[0];
   verifier('le message est personnalisé', /Bonjour Essai/.test(mail.textContent));
-  verifier('le mois concerné est nommé', /contribution de \w+ \d{4}/.test(mail.textContent));
+  verifier('le mois concerné est nommé', /contribution de \p{L}+ \d{4}/u.test(mail.textContent));
   verifier('le montant prévu figure', /50 €/.test(mail.textContent));
   verifier('la référence individuelle figure', mail.textContent.includes('ZAWIYA-2026-ZZZZZZ'));
   verifier('les instructions de règlement figurent', /Virement sur le compte/.test(mail.textContent));
