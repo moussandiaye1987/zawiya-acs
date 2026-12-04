@@ -537,7 +537,13 @@ serie('RAPPELS MENSUELS');
   verifier('mode test : un vrai destinataire est épargné',
     c.ignores === 1 && APPELS.mails.length === 0);
   verifier('la mise à l\'écart est tracée',
-    BASE.rappels.length === 1 && BASE.rappels[0].statut === 'ignore');
+    BASE.rappels.length === 1 && BASE.rappels[0].motif_ignore === 'mode test : destinataire non listé');
+  // Le statut ne doit pas être « ignore » : engagements_a_rappeler() écarte
+  // « envoye » et « ignore », donc une trace « ignore » ferait perdre
+  // définitivement le rappel du mois à un adhérent épargné par le mode test.
+  verifier('la mise à l\'écart ne consomme pas le rappel du mois',
+    BASE.rappels[0].statut === 'en_attente'
+    && !['envoye', 'ignore'].includes(BASE.rappels[0].statut));
 
   // destinataire autorisé
   reinitialiser();
