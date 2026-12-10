@@ -14,6 +14,6 @@
     "verifier:page": "node outils/verifier-page.mjs"
   },
   "devDependencies": {
-    "jsdom": "^30.0.1"
+    "jsdom": "^30.1.3"
   }
 }

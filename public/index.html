@@ -2478,16 +2478,6 @@ function rendreAdhesions(d){
   const bloc = document.getElementById('blocAdhesions');
   if(!bloc) return;
 
-  // Le volet est replié par défaut pour alléger la page, mais deux liens
-  // du menu pointent ici : les suivre pour tomber sur un simple bouton
-  // « + » donnerait l'impression que la rubrique est vide.
-  const replier = document.getElementById('replierAdhesion');
-  const ouvrirSiVise = () => {
-    if(replier && location.hash === '#adhesion-association') replier.open = true;
-  };
-  ouvrirSiVise();
-  window.addEventListener('hashchange', ouvrirSiVise);
-
   const actifs = a && Number.isInteger(a.adherents_actifs) ? a.adherents_actifs : null;
   if(actifs === null){ bloc.hidden = true; return; }
   bloc.hidden = false;
@@ -2574,6 +2564,16 @@ function marquerInvalide(id){
   const el = document.getElementById(id);
   if(el) el.setAttribute('aria-invalid','true');
   return el;
+}
+// « premier = premier || marquerInvalide(id) » ne marquait que le premier champ
+// fautif : le court-circuit du || empêchait l'appel pour les suivants. Mesuré au
+// navigateur sur quatre champs vides — seul « prenom » recevait aria-invalid et
+// la bordure rouge, les trois autres affichaient leur message sans être signalés,
+// et un lecteur d'écran n'en annonçait qu'un. Cette aide marque toujours, et
+// retient séparément le premier pour y placer le curseur.
+function signaler(premier, id){
+  const el = marquerInvalide(id);
+  return premier || el;
 }
 function annoncer(id, texte, ko){
   const el = document.getElementById(id);
@@ -2737,7 +2737,7 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
     const exiger = (id, champ, message) => {
       if(!document.getElementById(id).value.trim()){
         erreurChamp(form, champ, message);
-        premier = premier || marquerInvalide(id);
+        premier = signaler(premier, id);
       }
     };
     exiger('prenom', 'prenom', 'Indiquez votre prénom.');
@@ -2747,23 +2747,23 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
     const tel = document.getElementById('telephone').value.trim();
     if(!email && !tel){
       erreurChamp(form, 'email', 'Indiquez au moins un e-mail ou un téléphone.');
-      premier = premier || marquerInvalide('email');
+      premier = signaler(premier, 'email');
     } else if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){
       erreurChamp(form, 'email', 'Cette adresse e-mail ne semble pas valide.');
-      premier = premier || marquerInvalide('email');
+      premier = signaler(premier, 'email');
     }
     if(montant() <= 0){
       erreurChamp(form, 'montant_mensuel_declare', 'Indiquez le montant mensuel que vous choisissez.');
-      premier = premier || marquerInvalide('montantLibre');
+      premier = signaler(premier, 'montantLibre');
     }
     if(document.getElementById('zone').value === 'Hors de France'
        && !document.getElementById('pays').value.trim()){
       erreurChamp(form, 'pays', 'Indiquez votre pays de résidence.');
-      premier = premier || marquerInvalide('pays');
+      premier = signaler(premier, 'pays');
     }
     if(!document.getElementById('consentement').checked){
       erreurChamp(form, 'consentement', 'Cochez cette case pour enregistrer votre engagement.');
-      premier = premier || marquerInvalide('consentement');
+      premier = signaler(premier, 'consentement');
     }
     if(premier){
       premier.focus();
@@ -2959,7 +2959,7 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
                         telephone:'cTel', objet:'cObjet', message:'cMessage' };
     const refuser = (champ, texte) => {
       erreurChamp(form, champ, texte);
-      if(!premier) premier = marquerInvalide(champVers[champ]);
+      premier = signaler(premier, champVers[champ]);
     };
     if(prenom.length < 2) refuser('prenom', 'Indiquez votre prénom.');
     if(nom.length < 2) refuser('nom', 'Indiquez votre nom.');
@@ -3056,7 +3056,7 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
     const exiger = (id, champ, message) => {
       if(!document.getElementById(id).value.trim()){
         erreurChamp(form, champ, message);
-        premier = premier || marquerInvalide(id);
+        premier = signaler(premier, id);
       }
     };
     exiger('dNom', 'nom', 'Indiquez le nom de la Dahira.');
@@ -3066,16 +3066,16 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
     const cp = document.getElementById('dCp').value.trim();
     if(!/^\d{5}$/.test(cp)){
       erreurChamp(form, 'code_postal', 'Indiquez un code postal à 5 chiffres.');
-      premier = premier || marquerInvalide('dCp');
+      premier = signaler(premier, 'dCp');
     }
     const mail = document.getElementById('dRespMail').value.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)){
       erreurChamp(form, 'responsable_email', 'Indiquez un e-mail valide.');
-      premier = premier || marquerInvalide('dRespMail');
+      premier = signaler(premier, 'dRespMail');
     }
     if(!document.getElementById('dConsentement').checked){
       erreurChamp(form, 'consentement_publication', 'Cochez cette case : sans votre accord, la fiche ne peut pas être publiée.');
-      premier = premier || marquerInvalide('dConsentement');
+      premier = signaler(premier, 'dConsentement');
     }
     if(premier){
       premier.focus();
@@ -3188,7 +3188,7 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
     const exiger = (id, champ, message) => {
       if(!document.getElementById(id).value.trim()){
         erreurChamp(form, champ, message);
-        premier = premier || marquerInvalide(id);
+        premier = signaler(premier, id);
       }
     };
     exiger('mNom', 'nom', 'Indiquez le nom de la dahira.');
@@ -3197,13 +3197,13 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
       const v = document.getElementById('mEmail').value.trim();
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)){
         erreurChamp(form, 'email', "Indiquez l'adresse e-mail enregistrée sur la fiche.");
-        premier = premier || marquerInvalide('mEmail');
+        premier = signaler(premier, 'mEmail');
       }
     } else {
       const v = document.getElementById('mEmailContact').value.trim();
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)){
         erreurChamp(form, 'email_contact', 'Indiquez une adresse où nous pouvons vous joindre.');
-        premier = premier || marquerInvalide('mEmailContact');
+        premier = signaler(premier, 'mEmailContact');
       }
     }
     if(premier){
@@ -3252,6 +3252,49 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
       btn.textContent = libelle;
     }
   });
+})();
+
+/* =====================================================================
+   UN LIEN VERS UN BLOC REPLIÉ DOIT L'OUVRIR
+   ---------------------------------------------------------------------
+   Mesuré au navigateur : en suivant « Référencer ma Dahira » depuis le
+   menu, on arrivait sur #referencer fermé, haut de 61 pixels. Le visiteur
+   devait deviner qu'il fallait toucher le « + » pour voir le formulaire.
+   « Modifier ma fiche » et « Annuaire » étaient pires : leurs liens vivent
+   à l'intérieur de blocs repliés, donc hors d'atteinte tant que le parent
+   reste fermé.
+
+   La version précédente ne traitait que #adhesion-association, et se
+   trouvait après un `return` conditionnel du rendu HelloAsso : la
+   navigation dépendait d'un volet sans rapport. Ce bloc est autonome et
+   ouvre la cible ainsi que tous ses parents repliés.
+   ===================================================================== */
+(function ouvrirCibleRepliee(){
+  const ouvrir = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if(!id) return;
+    const cible = document.getElementById(id);
+    if(!cible) return;
+    let ouvertureFaite = false;
+    // 1. la cible et ses parents repliés : cas des liens « Modifier ma fiche »
+    //    et « Annuaire », enfermés dans un bloc fermé.
+    for(let n = cible; n && n !== document.body; n = n.parentElement){
+      if(n.tagName === 'DETAILS' && !n.open){ n.open = true; ouvertureFaite = true; }
+    }
+    // 2. le cas inverse : la cible est une section qui CONTIENT son volet,
+    //    comme #adhesion-association. On n'ouvre que s'il n'y en a qu'un,
+    //    sinon on déploierait tout #dahiras, qui en compte trois et dont
+    //    chaque volet a son propre lien.
+    if(cible.tagName !== 'DETAILS'){
+      const dedans = cible.querySelectorAll('details');
+      if(dedans.length === 1 && !dedans[0].open){ dedans[0].open = true; ouvertureFaite = true; }
+    }
+    // Le contenu vient de se déployer : la position d'arrivée calculée avant
+    // l'ouverture ne vaut plus rien.
+    if(ouvertureFaite) requestAnimationFrame(() => cible.scrollIntoView());
+  };
+  ouvrir();
+  window.addEventListener('hashchange', ouvrir);
 })();
 
 /* =====================================================================
