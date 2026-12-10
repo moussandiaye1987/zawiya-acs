@@ -75,22 +75,23 @@ setTimeout(() => {
   console.log('\nSTRUCTURE ET NAVIGATION');
   const ordre = [...d.querySelectorAll('main section[id]')].map(s => s.id);
   v('ordre des sections conforme',
-    JSON.stringify(ordre) === JSON.stringify(['projet','adherer','adhesion-association','dahiras','transparence','historique','contact']),
+    JSON.stringify(ordre) === JSON.stringify(['projet','adherer','adhesion-association','partenaire','dahiras','transparence','historique','contact']),
     ordre.join(' → '));
   const acces = [...d.querySelectorAll('.acces a')].map(a => a.textContent.trim());
   // Trois accès à l'origine ; « Nous contacter » est le quatrième,
-  // demandé explicitement dans la navigation.
-  v('cinq accès en haut', acces.length === 5, acces.join(' · '));
+  // demandé explicitement dans la navigation ; « Devenir partenaire »
+  // le sixième, avec l'ouverture aux soutiens d'organismes.
+  v('six accès en haut', acces.length === 6, acces.join(' · '));
   v('les accès sont ceux attendus',
     acces.map((t) => t.replace(/Référencer ma dahiraMa dahira/, 'Ma dahira')).join('|')
-      === "Le projet|Adhérer à l'association|Nous contacter|Adhérer|Ma dahira",
+      === "Le projet|Adhérer à l'association|Devenir partenaire|Nous contacter|Adhérer|Ma dahira",
     acces.join(' · '));
   v('« Adhérer » est le bouton principal',
     d.querySelector('.acces a.primaire').getAttribute('href') === '#adherer');
   const ancres = [...d.querySelectorAll('a[href^="#"]')].map(a => a.getAttribute('href').slice(1)).filter(Boolean);
   const cassees = [...new Set(ancres)].filter(a => a !== 'haut' && !d.getElementById(a));
   v('aucune ancre cassée', cassees.length === 0, cassees.join(', '));
-  v('menu mobile complet', d.querySelectorAll('#menuMobile a').length === 9,
+  v('menu mobile complet', d.querySelectorAll('#menuMobile a').length === 10,
     [...d.querySelectorAll('#menuMobile a')].map(a => a.textContent).join(' · '));
 
   console.log('\nVOCABULAIRE SANS ENCAISSEMENT');

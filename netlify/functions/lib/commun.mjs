@@ -33,6 +33,53 @@ export const ZONES = [
 
 export const DUREES = [12, 24, 36];
 
+/* ---------------------------------------------------------------------
+   Partenariats : profils, objets de la démarche, documents.
+   Validés côté serveur pour que la liste déroulante de la page ne soit
+   jamais la seule barrière.
+   --------------------------------------------------------------------- */
+export const PROFILS_PARTENAIRE = {
+  particulier: 'Particulier',
+  entreprise: 'Entreprise',
+  association_ong: 'Association ou ONG',
+  fondation: 'Fondation',
+  bailleur: 'Bailleur de fonds',
+  autre: 'Autre',
+};
+export const OBJETS_PARTENARIAT = {
+  soutien_financier: 'Proposer un soutien financier',
+  soutien_nature: 'Proposer un soutien en nature ou en compétences',
+  documents: 'Demander des documents',
+  rendez_vous: 'Demander un rendez-vous',
+  autre: 'Autre demande',
+};
+export const DOCUMENTS_PARTENARIAT = {
+  dossier_projet: 'Dossier de présentation du projet',
+  budget_financement: 'Budget prévisionnel et plan de financement',
+  statuts: "Statuts de l'association",
+  gouvernance: 'Présentation de la gouvernance',
+  avancement: 'État d\'avancement du projet',
+  autre: 'Autre document',
+};
+export const RYTHMES_PARTENARIAT = {
+  ponctuel: 'Versement ponctuel',
+  plusieurs_versements: 'Plusieurs versements',
+  a_discuter: 'À discuter',
+};
+export const PREFERENCES_CONTACT = {
+  email: 'E-mail', telephone: 'Téléphone', visio: 'Visioconférence',
+};
+export const DEVISES_PARTENARIAT = { EUR: 'Euro (€)', XOF: 'Franc CFA (FCFA)', autre: 'Autre devise' };
+
+// Ce que l'association ne promet jamais, quelle que soit la proposition.
+export const MENTION_PARTENARIAT =
+  "Cette proposition est une intention à discuter avec l'association. "
+  + "Aucun paiement n'est effectué par ce formulaire, et aucun rendement, "
+  + "remboursement, droit de propriété ni avantage fiscal n'est attaché à un soutien.";
+export const MENTION_DOCUMENTS =
+  "Les documents disponibles vous seront transmis par l'association après examen "
+  + "de votre demande. Tous ne sont pas encore établis.";
+
 /**
  * Objets proposés dans la boîte « Besoin d'aide ».
  *

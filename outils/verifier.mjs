@@ -21,6 +21,7 @@ process.env.URL = 'https://site.test';
 /* Base de données simulée                                             */
 /* ------------------------------------------------------------------ */
 const BASE = { engagements: [], dahiras: [], journal_notifications: [], versements: [], rappels: [], messages_contact: [],
+  demandes_partenariat: [],
   adhesions_helloasso: [], synchronisation_helloasso: [], criteres_rup: [] };
 const HA = { articles: [], appels: [], jetons: 0, panne: 0, authRefusee: false, jetonCourt: false };
 const APPELS = {
@@ -1499,6 +1500,271 @@ console.log('\n' + '─'.repeat(60));
   verifier('absence de destinataire signalée en clair',
     /EMAIL_ASSOCIATION est vide/.test(await r.text()));
   process.env.EMAIL_ASSOCIATION = 'bureau@assoc.test, second@assoc.test';
+}
+
+
+/* =====================================================================
+   DEMANDES DE PARTENARIAT
+   ---------------------------------------------------------------------
+   Le parcours doit rester étanche à celui des engagements : aucune
+   écriture dans `engagements`, aucun rappel déclenché, aucun compteur
+   touché. Et il ne doit jamais promettre ce que l'association n'a pas.
+   ===================================================================== */
+{
+  console.log('\nDEMANDES DE PARTENARIAT');
+  const { default: partenariat } = await import('../netlify/functions/partenariat.mjs');
+  const envoi = (corps) => new Request('https://site.test/api/partenariat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  const socle = {
+    profil: 'fondation', organisme: 'Fondation Essai',
+    contact_prenom: 'Awa', contact_nom: 'DIALLO', email: 'awa@exemple.test',
+    consentement_donnees: true,
+  };
+
+  // --- une demande de documents, sans le moindre montant
+  reinitialiser();
+  let r = await partenariat(envoi({ ...socle, objets: ['documents'],
+    documents: ['dossier_projet', 'statuts'], cle_idempotence: 'c1' }));
+  let c = await r.json();
+  verifier('demande de documents sans montant : acceptée', r.status === 200 && c.ok === true);
+  verifier('une référence unique est attribuée', /^PARTENAIRE-\d{4}-[A-Z2-9]{6}$/.test(c.reference || ''), c.reference);
+  verifier('la demande est écrite dans sa propre table', BASE.demandes_partenariat.length === 1);
+  verifier('aucun engagement mensuel n\'est créé', BASE.engagements.length === 0);
+  verifier('aucun rappel n\'est déclenché', BASE.rappels.length === 0);
+  let enr = BASE.demandes_partenariat[0];
+  verifier('le montant reste vide', enr.montant_propose === null && enr.montant_a_discuter === false);
+  verifier('le statut de départ est « Nouvelle demande »', enr.statut === 'Nouvelle demande');
+  verifier('les montants du bureau ne sont pas préremplis',
+    enr.montant_confirme === undefined && enr.montant_recu === undefined);
+
+  // --- les deux messages partent, et disent la vérité
+  const auBureau = APPELS.mails.find(m => m.to.some(d => /assoc\.test/.test(d.email)));
+  const auDemandeur = APPELS.mails.find(m => m.to.some(d => d.email === 'awa@exemple.test'));
+  verifier('le bureau est notifié', Boolean(auBureau));
+  verifier('les destinataires internes sont ceux déjà configurés, sans ajout',
+    auBureau && auBureau.to.map(d => d.email).sort().join(',')
+      === 'bureau@assoc.test,second@assoc.test');
+  verifier('le demandeur reçoit un accusé', Boolean(auDemandeur));
+  verifier('l\'accusé porte la référence',
+    auDemandeur && auDemandeur.htmlContent.includes(c.reference));
+  verifier('l\'accusé ne promet aucun document inexistant',
+    auDemandeur && /après examen de votre demande/.test(auDemandeur.htmlContent));
+  verifier('l\'accusé exclut tout rendement ou avantage fiscal',
+    auDemandeur && /aucun rendement/.test(auDemandeur.htmlContent)
+      && /avantage fiscal/.test(auDemandeur.htmlContent));
+  verifier('l\'accusé dit qu\'aucun paiement n\'a lieu',
+    auDemandeur && /[Aa]ucun paiement n.est effectué/.test(auDemandeur.htmlContent));
+  verifier('l\'accusé dit que personne n\'est inscrit aux rappels',
+    auDemandeur && /aucun rappel mensuel/.test(auDemandeur.htmlContent));
+  verifier('le demandeur ne voit aucune autre demande',
+    auDemandeur && !/PARTENAIRE-(?!.*' + '')/.test(
+      auDemandeur.htmlContent.replace(new RegExp(c.reference, 'g'), '')));
+
+  // --- proposition en euros
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['soutien_financier'],
+    montant_propose: '50000', devise: 'EUR', rythme: 'ponctuel',
+    periode: 'premier trimestre 2027', cle_idempotence: 'c2' }));
+  c = await r.json();
+  enr = BASE.demandes_partenariat[0];
+  verifier('proposition en euros enregistrée',
+    r.status === 200 && Number(enr.montant_propose) === 50000 && enr.devise === 'EUR');
+  let m = APPELS.mails.find(x => x.to.some(d => /assoc\.test/.test(d.email)));
+  verifier('le montant et la devise figurent dans la notification',
+    m && /50\s?000\s?€/.test(m.htmlContent.replace(/&nbsp;| | /g, ' ')), 'EUR');
+  verifier('la notification rappelle qu\'aucun encaissement n\'a eu lieu',
+    m && /n.a été encaissé/.test(m.htmlContent));
+
+  // --- proposition en francs CFA
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['soutien_financier'],
+    montant_propose: '2500000', devise: 'XOF', cle_idempotence: 'c3' }));
+  enr = BASE.demandes_partenariat[0];
+  m = APPELS.mails.find(x => x.to.some(d => /assoc\.test/.test(d.email)));
+  verifier('proposition en FCFA enregistrée', Number(enr.montant_propose) === 2500000 && enr.devise === 'XOF');
+  verifier('la notification affiche FCFA et non l\'euro',
+    m && /FCFA/.test(m.htmlContent) && !/2\s?500\s?000\s?€/.test(m.htmlContent));
+
+  // --- aucun montant minimum pour prendre contact
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['soutien_financier'],
+    montant_propose: '1', devise: 'EUR', cle_idempotence: 'c4' }));
+  verifier('aucun montant minimum : 1 € est accepté', r.status === 200);
+
+  // --- « montant à discuter »
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['soutien_financier'],
+    montant_a_discuter: true, montant_propose: '999', devise: 'EUR', cle_idempotence: 'c5' }));
+  enr = BASE.demandes_partenariat[0];
+  verifier('« montant à discuter » efface le chiffre saisi',
+    enr.montant_a_discuter === true && enr.montant_propose === null);
+
+  // --- soutien en nature : la description est indispensable
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['soutien_nature'], cle_idempotence: 'c6' }));
+  c = await r.json();
+  verifier('soutien en nature sans description : refusé',
+    r.status === 422 && Boolean(c.fautes && c.fautes.nature_description));
+  verifier('rien n\'est enregistré en cas de refus', BASE.demandes_partenariat.length === 0);
+
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['soutien_nature'],
+    nature_description: 'Un local de 200 m² à Poissy', cle_idempotence: 'c7' }));
+  verifier('soutien en nature décrit : accepté', r.status === 200);
+  verifier('la description parvient au bureau',
+    APPELS.mails.some(x => /200 m²/.test(x.htmlContent)));
+
+  // --- validations
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, email: 'pas-une-adresse', objets: ['documents'] }));
+  c = await r.json();
+  verifier('e-mail invalide : refusé', r.status === 422 && Boolean(c.fautes.email));
+
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: [] }));
+  c = await r.json();
+  verifier('aucun objet choisi : refusé', r.status === 422 && Boolean(c.fautes.objets));
+
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['documents'], consentement_donnees: false }));
+  c = await r.json();
+  verifier('sans consentement : refusé', r.status === 422 && Boolean(c.fautes.consentement_donnees));
+
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, profil: 'inventé', objets: ['documents'] }));
+  c = await r.json();
+  verifier('profil inconnu : refusé', r.status === 422 && Boolean(c.fautes.profil));
+
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['documents'],
+    documents: ['autre'], cle_idempotence: 'c8' }));
+  c = await r.json();
+  verifier('« autre document » sans précision : refusé',
+    r.status === 422 && Boolean(c.fautes.autre_document));
+
+  // --- une valeur inventée côté navigateur est écartée en silence
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['documents', 'rachat_du_batiment'],
+    documents: ['statuts', 'plan_secret'], cle_idempotence: 'c9' }));
+  enr = BASE.demandes_partenariat[0];
+  verifier('un objet inventé est écarté sans faire échouer l\'envoi',
+    r.status === 200 && JSON.stringify(enr.objets) === JSON.stringify(['documents']));
+  verifier('un document inventé est écarté',
+    JSON.stringify(enr.documents) === JSON.stringify(['statuts']));
+
+  // --- double envoi
+  reinitialiser();
+  await partenariat(envoi({ ...socle, objets: ['documents'], cle_idempotence: 'meme-cle' }));
+  r = await partenariat(envoi({ ...socle, objets: ['documents'], cle_idempotence: 'meme-cle' }));
+  c = await r.json();
+  verifier('même clé d\'idempotence : aucun doublon',
+    BASE.demandes_partenariat.length === 1 && c.deja === true);
+
+  // --- piège à robots
+  reinitialiser();
+  r = await partenariat(envoi({ ...socle, objets: ['documents'], site_web: 'http://spam.test' }));
+  c = await r.json();
+  verifier('piège rempli : réponse neutre, rien enregistré',
+    r.status === 200 && c.ignore === true && BASE.demandes_partenariat.length === 0);
+  verifier('piège rempli : aucun message envoyé', APPELS.mails.length === 0);
+
+  // --- panne du fournisseur d'e-mails : la demande survit
+  reinitialiser();
+  APPELS.echecMail = true;
+  r = await partenariat(envoi({ ...socle, objets: ['documents'], cle_idempotence: 'c10' }));
+  verifier('panne d\'e-mail : la demande est quand même enregistrée',
+    r.status === 200 && BASE.demandes_partenariat.length === 1);
+  verifier('panne d\'e-mail : l\'échec est journalisé',
+    BASE.journal_notifications.some(j => j.type_objet === 'partenariat' && j.statut === 'echec'));
+  APPELS.echecMail = false;
+
+  // --- export CSV
+  const { fabriquerCSVPartenariats, nomFichierCSVPartenariats } =
+    await import('../netlify/functions/lib/csv.mjs');
+  reinitialiser();
+  await partenariat(envoi({ ...socle, objets: ['soutien_financier'],
+    montant_propose: '12000', devise: 'EUR', cle_idempotence: 'c11' }));
+  await partenariat(envoi({ ...socle, email: 'essai@exemple.test',
+    objets: ['documents'], est_test: true, cle_idempotence: 'c12' }));
+  const reelles = BASE.demandes_partenariat.filter(l => !l.est_test);
+  const csv = fabriquerCSVPartenariats(reelles);
+  const lignesCSV = csv.split('\r\n');
+  verifier('le CSV porte le BOM attendu par Excel', csv.charCodeAt(0) === 0xFEFF);
+  verifier('le CSV sépare les champs par un point-virgule', lignesCSV[0].split(';').length > 20);
+  verifier('les trois montants sont trois colonnes distinctes',
+    ['"Montant proposé"', '"Montant confirmé"', '"Montant réellement reçu"']
+      .every(col => lignesCSV[0].includes(col)));
+  verifier('les demandes d\'essai sont exclues du CSV',
+    !csv.includes('essai@exemple.test') && lignesCSV.length === 3);
+  verifier('le fichier CSV est daté et nommé à part',
+    /^partenariats-zawiya-\d{4}-\d{2}-\d{2}\.csv$/.test(nomFichierCSVPartenariats()));
+  verifier('une formule n\'est jamais exécutable dans le tableur', (() => {
+    const piege = fabriquerCSVPartenariats([{ reference: 'X', contact_nom: '=1+1', objets: [], documents: [] }]);
+    return piege.includes("'=1+1") || !piege.includes(';=1+1');
+  })());
+
+  // --- la page de suivi
+  const { default: suivi } = await import('../netlify/functions/admin-partenariats.mjs');
+  const appelSuivi = (cle, extra = '') => new Request(
+    `https://site.test/api/partenariats-suivi?cle=${encodeURIComponent(cle)}${extra}`);
+  r = await suivi(appelSuivi('mauvaise-cle'));
+  verifier('page de suivi : sans la bonne clé, 403', r.status === 403);
+  r = await suivi(appelSuivi('cle-admin-de-test'));
+  const htmlSuivi = await r.text();
+  verifier('page de suivi : accessible avec la clé', r.status === 200);
+  verifier('page de suivi : refuse d\'être indexée', /noindex/.test(htmlSuivi));
+  verifier('page de suivi : interdit la mise en cache',
+    /no-store/.test(r.headers.get('Cache-Control') || ''));
+  verifier('page de suivi : distingue proposé, confirmé et reçu',
+    /Total proposé/.test(htmlSuivi) && /Total confirmé/.test(htmlSuivi)
+      && /Total réellement reçu/.test(htmlSuivi));
+  verifier('page de suivi : rappelle qu\'un soutien confirmé n\'est pas un encaissement',
+    /ne constitue pas\s*\n?\s*un encaissement/.test(htmlSuivi));
+  verifier('page de suivi : la clé n\'apparaît pas en clair dans le texte',
+    !htmlSuivi.includes(process.env.BREVO_API_KEY));
+  verifier('page de suivi : les six statuts sont proposés',
+    ['Nouvelle demande', 'À contacter', 'Échange en cours',
+     'Documents transmis', 'Soutien confirmé', 'Clôturée']
+      .every(st => htmlSuivi.includes(st)));
+
+  // changement de statut, et refus d'un statut inventé
+  const idDemande = BASE.demandes_partenariat[0].id;
+  const poster = (corps) => new Request(
+    'https://site.test/api/partenariats-suivi?cle=cle-admin-de-test',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+  r = await suivi(poster({ id: idDemande, statut: 'À contacter' }));
+  verifier('suivi : le statut se met à jour',
+    r.status === 200 && BASE.demandes_partenariat[0].statut === 'À contacter');
+  r = await suivi(poster({ id: idDemande, statut: 'Statut imaginaire' }));
+  verifier('suivi : un statut inconnu est refusé', r.status === 422);
+  r = await suivi(poster({ id: idDemande, montant_recu: '7500', devise_confirmee: 'EUR' }));
+  verifier('suivi : le montant réellement reçu se saisit à part',
+    r.status === 200 && Number(BASE.demandes_partenariat[0].montant_recu) === 7500
+      && BASE.demandes_partenariat[0].montant_propose !== BASE.demandes_partenariat[0].montant_recu);
+  r = await suivi(poster({ id: idDemande, montant_recu: '' }));
+  verifier('suivi : vider un montant ne le remplace pas par zéro',
+    r.status === 200 && BASE.demandes_partenariat[0].montant_recu === null);
+  r = await suivi(poster({ id: idDemande, montant_recu: 'beaucoup' }));
+  verifier('suivi : un montant illisible est refusé', r.status === 422);
+
+  // --- les données publiques restent muettes sur les partenaires
+  const { default: publiques } = await import('../netlify/functions/donnees-publiques.mjs');
+  reinitialiser();
+  await partenariat(envoi({ ...socle, objets: ['soutien_financier'],
+    montant_propose: '900000', devise: 'EUR', cle_idempotence: 'c13' }));
+  const pub = await (await publiques(new Request('https://site.test/api/donnees-publiques'))).json();
+  const texte = JSON.stringify(pub);
+  verifier('API publique : aucun nom ni e-mail de partenaire',
+    !texte.includes('awa@exemple.test') && !texte.includes('DIALLO')
+      && !texte.includes('Fondation Essai'));
+  verifier('API publique : aucun montant de partenariat',
+    !texte.includes('900000') && !texte.includes('900 000'));
+  verifier('API publique : aucune référence de partenariat',
+    !/PARTENAIRE-/.test(texte));
+  verifier('les propositions n\'entrent pas dans le compteur des engagements',
+    pub.engagements_enregistres === 0 && (pub.mensuel_declare_total || 0) === 0);
 }
 
 console.log(`${reussis} / ${total} contrôles réussis`);
