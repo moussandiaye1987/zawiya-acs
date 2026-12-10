@@ -260,6 +260,43 @@ p{margin:0 0 1em}
 .replier .contenu > *:first-child{margin-top:1.1rem}
 @media (max-width:620px){ .replier .contenu{padding:0 .9rem 1.2rem} }
 
+/* ---------- devenir partenaire ---------- */
+/* Les six formes de soutien : une liste de définitions plutôt que six cartes
+   identiques. Les filets dorés sont la seule touche ajoutée — l'or existait
+   déjà dans la palette (--tr-or) sans être employé en structure. */
+.soutiens{display:grid; grid-template-columns:1fr 1fr; gap:0 clamp(1.6rem,4vw,3rem);
+  margin-top:clamp(1.8rem,4vw,2.6rem)}
+.soutiens > div{padding:1.05rem 0; border-top:1px solid var(--trait)}
+.soutiens > div:nth-child(1),.soutiens > div:nth-child(2){border-top:2px solid var(--tr-or)}
+.soutiens dt{font-family:"Marcellus",serif; font-size:1.1rem; color:var(--vert); line-height:1.25}
+.soutiens dd{margin:.3rem 0 0; color:var(--encre-2); font-size:.96rem; line-height:1.5}
+@media (max-width:720px){
+  .soutiens{grid-template-columns:1fr}
+  .soutiens > div:nth-child(2){border-top:1px solid var(--trait)}
+  .soutiens > div:first-child{border-top:2px solid var(--tr-or)}
+}
+
+.actions-partenaire{display:flex; flex-wrap:wrap; gap:.7rem;
+  margin-top:clamp(1.6rem,4vw,2.2rem)}
+.actions-partenaire .btn{flex:1 1 auto; min-width:min(100%,15rem); justify-content:center}
+/* Bouton secondaire : même gabarit, sans le remplissage, pour que les deux
+   actions ne se disputent pas le regard. */
+.btn.creux{background:transparent; color:var(--vert); box-shadow:inset 0 0 0 1.5px var(--vert)}
+.btn.creux:hover{background:rgba(26,107,59,.07)}
+
+.bloc-partenaire{border:0; padding:0; margin:0 0 1.6rem}
+.bloc-partenaire > legend{font-family:"Marcellus",serif; font-size:1.12rem; color:var(--encre);
+  padding:0; margin-bottom:.5rem}
+.bloc-partenaire + .bloc-partenaire{padding-top:1.3rem; border-top:1px solid var(--trait)}
+/* « facultatif » doit être lisible sans peser : ni majuscules espacées, ni gras. */
+.fac{font-family:"Alegreya Sans",system-ui,sans-serif; font-size:.82rem;
+  font-weight:400; font-style:italic; color:var(--encre-2); margin-left:.3rem}
+/* .aide est aligné à droite partout ailleurs : c'est juste pour une
+   indication d'une ligne sous un champ. Ici ce sont des paragraphes de
+   guidage en tête de bloc, qu'un alignement à droite rend pénibles à lire. */
+.bloc-partenaire > .aide{text-align:left; font-size:.88rem; margin:0 0 .7rem;
+  max-width:62ch}
+
 /* ---------- programme, critères, zones ---------- */
 .niveaux{display:grid; grid-template-columns:1fr 1fr; gap:clamp(1.2rem,3vw,2.2rem)}
 @media (max-width:820px){ .niveaux{grid-template-columns:1fr} }
@@ -723,6 +760,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     <nav class="acces" aria-label="Accès principaux">
       <a class="secondaire" href="#projet">Le projet</a>
       <a class="secondaire" href="#adhesion-association">Adhérer à l'association</a>
+      <a class="secondaire" href="#partenaire">Devenir partenaire</a>
       <a class="secondaire" href="#nous-ecrire">Nous contacter</a>
       <a class="primaire" href="#adherer">Adhérer</a>
       <a class="action" href="#referencer"><span class="long">Référencer ma dahira</span><span class="court">Ma dahira</span></a>
@@ -734,6 +772,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       <a href="#projet">Le projet</a>
       <a href="#adherer">Adhérer au projet</a>
       <a href="#adhesion-association">Adhérer à l'association</a>
+      <a href="#partenaire">Devenir partenaire</a>
       <a href="#referencer">Référencer ma dahira</a>
       <a href="#annuaire">Trouver une dahira</a>
       <a href="#modifier-dahira">Modifier ma fiche</a>
@@ -1261,6 +1300,254 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
 </section>
 
 <!-- ================================================================
+     B-bis. DEVENIR PARTENAIRE DU PROJET
+     ----------------------------------------------------------------
+     Parcours distinct de l'engagement mensuel : il écrit dans
+     demandes_partenariat, ne déclenche aucun rappel, et n'alimente ni
+     le compteur des 1 000, ni le puzzle, ni les sommes reçues.
+     ================================================================ -->
+<section class="sect" id="partenaire">
+  <div class="wrap">
+    <div class="sect-lead">
+      <span class="etape">Partenariats</span>
+      <h2>Devenir partenaire du projet</h2>
+      <p>Mille contributions mensuelles forment le socle de ce projet, et cet objectif
+      reste entier. Elles n'en excluent personne : une fondation, une entreprise, une ONG,
+      un bailleur de fonds ou un particulier peut y prendre part autrement. L'association
+      examine chaque proposition, et en discute avec celui qui la formule.</p>
+    </div>
+
+    <dl class="soutiens">
+      <div><dt>Contribution financière ponctuelle</dt>
+        <dd>Un versement unique, quel qu'en soit le montant.</dd></div>
+      <div><dt>Soutien financier réparti dans le temps</dt>
+        <dd>Plusieurs versements, selon un rythme convenu ensemble.</dd></div>
+      <div><dt>Don de matériel ou soutien en nature</dt>
+        <dd>Mobilier, équipement, matériaux, transport, impression.</dd></div>
+      <div><dt>Mise à disposition de compétences</dt>
+        <dd>Architecture, droit, comptabilité, travaux, communication.</dd></div>
+      <div><dt>Proposition d'un bien immobilier</dt>
+        <dd>Un local à vendre, à louer ou à céder, en Île-de-France.</dd></div>
+      <div><dt>Autre forme de partenariat</dt>
+        <dd>Une idée qui n'entre dans aucune des cases ci-dessus.</dd></div>
+    </dl>
+
+    <div class="avis" id="avisPartenariat">
+      <b>Un soutien à ce projet n'est pas un placement.</b>
+      Il n'ouvre droit à aucun rendement, aucun remboursement et aucune part de propriété
+      sur le lieu, et l'association ne promet aucun avantage fiscal qu'elle n'aurait pas
+      vérifié. Aucun paiement n'est effectué depuis ce formulaire : il sert à prendre contact.
+    </div>
+
+    <div class="actions-partenaire">
+      <button type="button" class="btn" id="btnProposerSoutien">Proposer un soutien</button>
+      <button type="button" class="btn creux" id="btnDemanderDossier">Demander le dossier du projet</button>
+    </div>
+
+    <details class="replier" id="formulaire-partenaire">
+      <summary>Formulaire de partenariat</summary>
+      <div class="contenu">
+        <form id="formPartenariat" novalidate>
+
+          <fieldset class="bloc-partenaire">
+            <legend>Qui vous êtes</legend>
+            <div class="form-grid">
+              <div class="champ">
+                <label for="pProfil">Vous êtes <span class="req" aria-hidden="true">*</span></label>
+                <select id="pProfil" name="profil">
+                  <option value="">Choisissez…</option>
+                  <option value="particulier">Particulier</option>
+                  <option value="entreprise">Entreprise</option>
+                  <option value="association_ong">Association ou ONG</option>
+                  <option value="fondation">Fondation</option>
+                  <option value="bailleur">Bailleur de fonds</option>
+                  <option value="autre">Autre</option>
+                </select>
+                <p class="erreur" data-pour="profil" hidden></p>
+              </div>
+              <div class="champ" id="pChampOrganisme" hidden>
+                <label for="pOrganisme">Nom de l'organisme</label>
+                <input id="pOrganisme" name="organisme" type="text" autocomplete="organization">
+                <p class="erreur" data-pour="organisme" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pPrenom">Prénom <span class="req" aria-hidden="true">*</span></label>
+                <input id="pPrenom" name="contact_prenom" type="text" autocomplete="given-name">
+                <p class="erreur" data-pour="contact_prenom" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pNom">Nom <span class="req" aria-hidden="true">*</span></label>
+                <input id="pNom" name="contact_nom" type="text" autocomplete="family-name">
+                <p class="erreur" data-pour="contact_nom" hidden></p>
+              </div>
+              <div class="champ" id="pChampFonction" hidden>
+                <label for="pFonction">Votre fonction <span class="fac">facultatif</span></label>
+                <input id="pFonction" name="fonction" type="text" autocomplete="organization-title">
+                <p class="erreur" data-pour="fonction" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pEmail">Adresse e-mail <span class="req" aria-hidden="true">*</span></label>
+                <input id="pEmail" name="email" type="email" autocomplete="email">
+                <p class="aide">C'est par là que l'association vous répondra.</p>
+                <p class="erreur" data-pour="email" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pTelephone">Téléphone <span class="fac">facultatif</span></label>
+                <input id="pTelephone" name="telephone" type="tel" autocomplete="tel">
+                <p class="erreur" data-pour="telephone" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pPays">Pays <span class="fac">facultatif</span></label>
+                <input id="pPays" name="pays" type="text" list="listePays" autocomplete="country-name">
+                <p class="erreur" data-pour="pays" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="bloc-partenaire">
+            <legend>L'objet de votre démarche <span class="req" aria-hidden="true">*</span></legend>
+            <p class="aide">Plusieurs choix possibles.</p>
+            <label class="case"><input type="checkbox" class="pObjet" value="soutien_financier">
+              <span>Proposer un soutien financier</span></label>
+            <label class="case"><input type="checkbox" class="pObjet" value="soutien_nature">
+              <span>Proposer un soutien en nature ou en compétences</span></label>
+            <label class="case"><input type="checkbox" class="pObjet" value="documents">
+              <span>Demander des documents</span></label>
+            <label class="case"><input type="checkbox" class="pObjet" value="rendez_vous">
+              <span>Demander un rendez-vous</span></label>
+            <label class="case"><input type="checkbox" class="pObjet" value="autre">
+              <span>Autre demande</span></label>
+            <p class="erreur" data-pour="objets" hidden></p>
+          </fieldset>
+
+          <fieldset class="bloc-partenaire" id="pBlocFinancier" hidden>
+            <legend>Votre proposition de soutien financier</legend>
+            <p class="aide">Aucun montant minimum. Vous pouvez aussi prendre contact sans
+            chiffrer quoi que ce soit : cochez « Montant à discuter ».</p>
+            <label class="case"><input type="checkbox" id="pMontantDiscuter">
+              <span>Montant à discuter avec l'association</span></label>
+            <div class="form-grid">
+              <div class="champ">
+                <label for="pMontant">Montant de contribution envisagé <span class="fac">facultatif</span></label>
+                <input id="pMontant" name="montant_propose" type="number" min="0" step="any" inputmode="decimal">
+                <p class="erreur" data-pour="montant_propose" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pDevise">Devise</label>
+                <select id="pDevise" name="devise">
+                  <option value="EUR">Euro (€)</option>
+                  <option value="XOF">Franc CFA (FCFA)</option>
+                  <option value="autre">Autre devise</option>
+                </select>
+                <p class="erreur" data-pour="devise" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pRythme">Rythme <span class="fac">facultatif</span></label>
+                <select id="pRythme" name="rythme">
+                  <option value="">Choisissez…</option>
+                  <option value="ponctuel">Versement ponctuel</option>
+                  <option value="plusieurs_versements">Plusieurs versements</option>
+                  <option value="a_discuter">À discuter</option>
+                </select>
+                <p class="erreur" data-pour="rythme" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pPeriode">Période envisagée <span class="fac">facultatif</span></label>
+                <input id="pPeriode" name="periode" type="text" placeholder="Par exemple : premier trimestre 2027">
+                <p class="erreur" data-pour="periode" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="bloc-partenaire" id="pBlocNature" hidden>
+            <legend>Votre proposition en nature ou en compétences</legend>
+            <div class="champ">
+              <label for="pNature">De quoi s'agit-il ? <span class="req" aria-hidden="true">*</span></label>
+              <textarea id="pNature" name="nature_description" rows="3"
+                placeholder="Quelques mots suffisent : matériel, compétence, local…"></textarea>
+              <p class="erreur" data-pour="nature_description" hidden></p>
+            </div>
+          </fieldset>
+
+          <fieldset class="bloc-partenaire" id="pBlocDocuments" hidden>
+            <legend>Documents souhaités</legend>
+            <p class="aide" id="pAideDocuments">Les documents disponibles vous seront transmis
+            par l'association après examen de votre demande. Tous ne sont pas encore établis.</p>
+            <label class="case"><input type="checkbox" class="pDoc" value="dossier_projet">
+              <span>Dossier de présentation du projet</span></label>
+            <label class="case"><input type="checkbox" class="pDoc" value="budget_financement">
+              <span>Budget prévisionnel et plan de financement</span></label>
+            <label class="case"><input type="checkbox" class="pDoc" value="statuts">
+              <span>Statuts de l'association</span></label>
+            <label class="case"><input type="checkbox" class="pDoc" value="gouvernance">
+              <span>Présentation de la gouvernance</span></label>
+            <label class="case"><input type="checkbox" class="pDoc" value="avancement">
+              <span>État d'avancement du projet</span></label>
+            <label class="case"><input type="checkbox" class="pDoc" value="autre">
+              <span>Autre document</span></label>
+            <div class="champ" id="pChampAutreDoc" hidden>
+              <label for="pAutreDoc">Lequel ? <span class="req" aria-hidden="true">*</span></label>
+              <input id="pAutreDoc" name="autre_document" type="text">
+              <p class="erreur" data-pour="autre_document" hidden></p>
+            </div>
+            <p class="erreur" data-pour="documents" hidden></p>
+          </fieldset>
+
+          <fieldset class="bloc-partenaire">
+            <legend>Pour échanger</legend>
+            <div class="champ">
+              <label for="pMessage">Votre message <span class="fac">facultatif</span></label>
+              <textarea id="pMessage" name="message" rows="4"></textarea>
+              <p class="erreur" data-pour="message" hidden></p>
+            </div>
+            <div class="form-grid">
+              <div class="champ">
+                <label for="pPreference">Préférence de contact <span class="fac">facultatif</span></label>
+                <select id="pPreference" name="preference_contact">
+                  <option value="">Peu importe</option>
+                  <option value="email">E-mail</option>
+                  <option value="telephone">Téléphone</option>
+                  <option value="visio">Visioconférence</option>
+                </select>
+                <p class="erreur" data-pour="preference_contact" hidden></p>
+              </div>
+              <div class="champ">
+                <label for="pDispos">Vos disponibilités <span class="fac">facultatif</span></label>
+                <input id="pDispos" name="disponibilites" type="text"
+                  placeholder="Par exemple : en semaine, après 18 h">
+                <p class="erreur" data-pour="disponibilites" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <label class="case">
+            <input type="checkbox" id="pConsentement">
+            <span>J'autorise l'Association Connaissance et Savoir à conserver ces
+            coordonnées pour traiter ma demande et à me contacter à ce sujet. Je comprends
+            qu'aucun paiement n'est effectué ici et que je ne suis inscrit ni à une lettre
+            d'information ni aux rappels mensuels des contributeurs. Je peux demander la
+            rectification ou la suppression de mes données à tout moment.
+            <a href="confidentialite.html">Page de confidentialité</a>
+            <span class="req" aria-hidden="true">*</span></span>
+          </label>
+          <p class="erreur" data-pour="consentement_donnees" hidden></p>
+
+          <div class="actions">
+            <button type="submit" class="btn" id="btnPartenariat">Envoyer ma démarche</button>
+          </div>
+          <p class="statut" id="statutPartenariat" role="status" aria-live="polite"></p>
+
+          <div class="piege" aria-hidden="true">
+            <label for="p_site_web">Ne pas remplir</label>
+            <input id="p_site_web" type="text" tabindex="-1" autocomplete="off">
+          </div>
+        </form>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ================================================================
      C. RÉFÉRENCEMENT DES DAHIRAS
      ================================================================ -->
 <section class="sect sect-craie" id="dahiras">
@@ -1524,7 +1811,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     <div class="sect-lead">
       <span class="etape">Transparence</span>
       <h2>Où en est le projet</h2>
-      <p>Aucun emprunt, aucun financement extérieur. Le lieu appartiendra à ceux qui l'auront bâti. Voici comment l'équation se referme, et ce que nous savons à ce jour.</p>
+      <p>Aucun emprunt. Le socle du financement, ce sont les engagements des disciples ; l'association accueille aussi des soutiens de partenaires, qui s'y ajoutent sans s'y substituer — <b>aucun n'est acquis à ce jour</b>. Le lieu appartiendra à ceux qui l'auront bâti. Voici comment l'équation se referme, et ce que nous savons à ce jour.</p>
     </div>
 
     <div class="avis">
@@ -1648,7 +1935,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       </div>
       <div class="acteur centre">
         <h4>Les disciples de Cheikh Ibrahim Niasse</h4><p class="role">Acteurs et décisionnaires</p>
-        <ul><li>Financent intégralement le projet</li><li>Les Muqadaams servent de guides de proximité et de relais sur le terrain</li></ul>
+        <ul><li>Portent le socle du financement</li><li>Les Muqadaams servent de guides de proximité et de relais sur le terrain</li></ul>
       </div>
       <div class="acteur">
         <h4>Fédération Ansaruddîne France</h4><p class="role">Accompagnement</p>
@@ -3246,6 +3533,199 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
       }
     } catch(err){
       annoncer('statutModifDemande', 'Connexion impossible. Vos informations sont conservées.', true);
+    } finally {
+      envoiEnCours = false;
+      btn.disabled = false;
+      btn.textContent = libelle;
+    }
+  });
+})();
+
+/* =====================================================================
+   DEVENIR PARTENAIRE DU PROJET
+   ---------------------------------------------------------------------
+   Champs conditionnels, préremplissage par les deux boutons, et envoi
+   vers /api/partenariat. Rien ici ne touche aux engagements mensuels :
+   ni compteur, ni puzzle, ni rappel.
+   ===================================================================== */
+(function partenariat(){
+  const form = document.getElementById('formPartenariat');
+  if(!form) return;
+  const btn = document.getElementById('btnPartenariat');
+  const volet = document.getElementById('formulaire-partenaire');
+  const MODE_TEST = new URLSearchParams(location.search).get('test') === '1';
+  let cleIdempotence = nouvelleCle();
+  const ouvertLe = Date.now();
+  let envoiEnCours = false;
+
+  const el = (id) => document.getElementById(id);
+  const objetsCoches = () =>
+    [...form.querySelectorAll('.pObjet:checked')].map((c) => c.value);
+  const docsCoches = () =>
+    [...form.querySelectorAll('.pDoc:checked')].map((c) => c.value);
+
+  /* --- affichage conditionnel ------------------------------------- */
+  function majConditionnels(){
+    const profil = el('pProfil').value;
+    // Un particulier n'a ni organisme ni fonction à déclarer.
+    const organise = profil !== '' && profil !== 'particulier';
+    el('pChampOrganisme').hidden = !organise;
+    el('pChampFonction').hidden = !organise;
+    if(!organise){ el('pOrganisme').value = ''; el('pFonction').value = ''; }
+
+    const objets = objetsCoches();
+    el('pBlocFinancier').hidden = !objets.includes('soutien_financier');
+    el('pBlocNature').hidden    = !objets.includes('soutien_nature');
+    el('pBlocDocuments').hidden = !objets.includes('documents');
+
+    // « Montant à discuter » rend le champ chiffré sans objet.
+    const discuter = el('pMontantDiscuter').checked;
+    el('pMontant').disabled = discuter;
+    if(discuter) el('pMontant').value = '';
+
+    el('pChampAutreDoc').hidden = !docsCoches().includes('autre');
+    if(el('pChampAutreDoc').hidden) el('pAutreDoc').value = '';
+  }
+  el('pProfil').addEventListener('change', majConditionnels);
+  el('pMontantDiscuter').addEventListener('change', majConditionnels);
+  form.querySelectorAll('.pObjet, .pDoc').forEach((c) =>
+    c.addEventListener('change', majConditionnels));
+  majConditionnels();
+
+  /* --- les deux boutons d'entrée ---------------------------------- */
+  function ouvrirAvec(valeurObjet){
+    const case_ = form.querySelector('.pObjet[value="' + valeurObjet + '"]');
+    if(case_) case_.checked = true;
+    majConditionnels();
+    if(volet) volet.open = true;
+    // L'ouverture déplie le contenu : on vise après, sinon la position
+    // calculée ne vaut plus rien.
+    requestAnimationFrame(() => {
+      volet.scrollIntoView({ block:'start' });
+      el('pProfil').focus({ preventScroll:true });
+    });
+  }
+  el('btnProposerSoutien').addEventListener('click',
+    () => ouvrirAvec('soutien_financier'));
+  el('btnDemanderDossier').addEventListener('click',
+    () => ouvrirAvec('documents'));
+
+  /* --- envoi ------------------------------------------------------ */
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if(envoiEnCours) return;                 // garde-fou contre le double clic
+    viderErreurs(form);
+    annoncer('statutPartenariat', '');
+
+    const objets = objetsCoches();
+    const docs = docsCoches();
+    const discuter = el('pMontantDiscuter').checked;
+    let premier = null;
+
+    if(!el('pProfil').value){
+      erreurChamp(form, 'profil', 'Indiquez qui vous êtes.');
+      premier = signaler(premier, 'pProfil');
+    }
+    if(!el('pPrenom').value.trim()){
+      erreurChamp(form, 'contact_prenom', 'Indiquez votre prénom.');
+      premier = signaler(premier, 'pPrenom');
+    }
+    if(!el('pNom').value.trim()){
+      erreurChamp(form, 'contact_nom', 'Indiquez votre nom.');
+      premier = signaler(premier, 'pNom');
+    }
+    const email = el('pEmail').value.trim();
+    if(!email || !/^[^@\s]+@[^@\s.]+\.[^@\s]{2,}$/.test(email)){
+      erreurChamp(form, 'email',
+        'Indiquez une adresse e-mail valide : c’est par là que nous vous répondrons.');
+      premier = signaler(premier, 'pEmail');
+    }
+    if(!objets.length){
+      erreurChamp(form, 'objets', 'Indiquez au moins l’objet de votre démarche.');
+      premier = signaler(premier, 'pProfil');
+    }
+    if(objets.includes('soutien_nature') && !el('pNature').value.trim()){
+      erreurChamp(form, 'nature_description',
+        'Décrivez en quelques mots le soutien que vous proposez.');
+      premier = signaler(premier, 'pNature');
+    }
+    if(docs.includes('autre') && !el('pAutreDoc').value.trim()){
+      erreurChamp(form, 'autre_document', 'Précisez le document souhaité.');
+      premier = signaler(premier, 'pAutreDoc');
+    }
+    if(!el('pConsentement').checked){
+      erreurChamp(form, 'consentement_donnees',
+        'Cochez cette case : sans votre accord, nous ne pouvons pas traiter votre demande.');
+      premier = signaler(premier, 'pConsentement');
+    }
+    if(premier){
+      annoncer('statutPartenariat', 'Certains champs sont à corriger.', true);
+      premier.focus({ preventScroll:false });
+      return;
+    }
+
+    envoiEnCours = true;
+    btn.disabled = true;
+    const libelle = btn.textContent;
+    btn.textContent = MODE_TEST ? 'Envoi (test)…' : 'Envoi…';
+    annoncer('statutPartenariat', 'Envoi en cours…');
+
+    const charge = {
+      cle_idempotence: cleIdempotence,
+      duree_saisie_ms: Date.now() - ouvertLe,
+      est_test: MODE_TEST,
+      site_web: el('p_site_web').value,
+      profil: el('pProfil').value,
+      organisme: el('pChampOrganisme').hidden ? '' : el('pOrganisme').value,
+      contact_prenom: el('pPrenom').value,
+      contact_nom: el('pNom').value,
+      fonction: el('pChampFonction').hidden ? '' : el('pFonction').value,
+      email,
+      telephone: el('pTelephone').value,
+      pays: el('pPays').value,
+      objets,
+      documents: objets.includes('documents') ? docs : [],
+      autre_document: el('pChampAutreDoc').hidden ? '' : el('pAutreDoc').value,
+      montant_a_discuter: objets.includes('soutien_financier') ? discuter : false,
+      montant_propose: (objets.includes('soutien_financier') && !discuter)
+        ? el('pMontant').value : '',
+      devise: objets.includes('soutien_financier') ? el('pDevise').value : '',
+      rythme: objets.includes('soutien_financier') ? el('pRythme').value : '',
+      periode: objets.includes('soutien_financier') ? el('pPeriode').value : '',
+      nature_description: objets.includes('soutien_nature') ? el('pNature').value : '',
+      message: el('pMessage').value,
+      preference_contact: el('pPreference').value,
+      disponibilites: el('pDispos').value,
+      consentement_donnees: true,
+    };
+
+    try {
+      const r = await fetch('/api/partenariat', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify(charge),
+      });
+      const rep = await r.json().catch(() => ({}));
+
+      if(r.ok && rep.ok){
+        annoncer('statutPartenariat',
+          'Votre démarche est enregistrée sous la référence ' + (rep.reference || '—')
+          + '. L’association vous répondra par e-mail.');
+        cleIdempotence = nouvelleCle();
+        return;
+      }
+      if(r.status === 422 && rep.fautes){
+        Object.entries(rep.fautes).forEach(([champ, msg]) => erreurChamp(form, champ, msg));
+        annoncer('statutPartenariat', rep.message || 'Certains champs sont à corriger.', true);
+      } else {
+        annoncer('statutPartenariat',
+          rep.message || "L'envoi a échoué. Vos informations sont conservées : réessayez dans un instant.",
+          true);
+      }
+    } catch(err){
+      annoncer('statutPartenariat',
+        'Connexion impossible. Vos informations sont conservées : vérifiez votre réseau et réessayez.',
+        true);
     } finally {
       envoiEnCours = false;
       btn.disabled = false;

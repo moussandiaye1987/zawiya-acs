@@ -121,6 +121,72 @@ export function fabriquerCSV(lignes) {
   return '﻿' + [entete, ...corps].join('\r\n') + '\r\n';
 }
 
+/* ---------------------------------------------------------------------
+   DEMANDES DE PARTENARIAT
+   ---------------------------------------------------------------------
+   Export distinct de celui des engagements. Les trois montants restent
+   dans trois colonnes séparées : proposé par le demandeur, confirmé par
+   l'association, réellement reçu. Les additionner serait une faute.
+   --------------------------------------------------------------------- */
+const NOM_PROFIL = {
+  particulier: 'Particulier', entreprise: 'Entreprise',
+  association_ong: 'Association ou ONG', fondation: 'Fondation',
+  bailleur: 'Bailleur de fonds', autre: 'Autre',
+};
+const NOM_RYTHME = {
+  ponctuel: 'Ponctuel', plusieurs_versements: 'Plusieurs versements',
+  a_discuter: 'À discuter',
+};
+const NOM_PREFERENCE = { email: 'E-mail', telephone: 'Téléphone', visio: 'Visioconférence' };
+const liste = (v) => (Array.isArray(v) ? v.join(' | ') : texte(v));
+
+const COLONNES_PARTENARIAT = [
+  ['Référence',                (e) => texte(e.reference)],
+  ['Reçue le',                 (e) => horodatage(e.recu_le)],
+  ['Statut',                   (e) => texte(e.statut)],
+  ['Profil',                   (e) => texte(NOM_PROFIL[e.profil] || e.profil)],
+  ['Organisme',                (e) => texte(e.organisme)],
+  ['Prénom',                   (e) => texte(e.contact_prenom)],
+  ['Nom',                      (e) => texte(e.contact_nom)],
+  ['Fonction',                 (e) => texte(e.fonction)],
+  ['E-mail',                   (e) => texte(e.email)],
+  ['Téléphone',                (e) => texte(e.telephone)],
+  ['Pays',                     (e) => texte(e.pays)],
+  ['Objet de la démarche',     (e) => liste(e.objets)],
+  ['Montant proposé',          (e) => (e.montant_a_discuter ? texte('À discuter')
+                                        : nombre(e.montant_propose, e.devise === 'XOF' ? 0 : 2))],
+  ['Devise proposée',          (e) => texte(e.devise === 'XOF' ? 'FCFA' : e.devise)],
+  ['Rythme',                   (e) => texte(NOM_RYTHME[e.rythme] || e.rythme)],
+  ['Période envisagée',        (e) => texte(e.periode)],
+  ['Montant confirmé',         (e) => nombre(e.montant_confirme, e.devise_confirmee === 'XOF' ? 0 : 2)],
+  ['Montant réellement reçu',  (e) => nombre(e.montant_recu, e.devise_confirmee === 'XOF' ? 0 : 2)],
+  ['Devise confirmée',         (e) => texte(e.devise_confirmee === 'XOF' ? 'FCFA' : e.devise_confirmee)],
+  ['Soutien en nature',        (e) => texte(e.nature_description)],
+  ['Documents demandés',       (e) => liste(e.documents)],
+  ['Autre document',           (e) => texte(e.autre_document)],
+  ['Préférence de contact',    (e) => texte(NOM_PREFERENCE[e.preference_contact] || e.preference_contact)],
+  ['Disponibilités',           (e) => texte(e.disponibilites)],
+  ['Message',                  (e) => texte(e.message)],
+  ['Note interne',             (e) => texte(e.note_interne)],
+];
+
+/**
+ * @param {Array<object>} lignes  demandes de partenariat, tests déjà écartés
+ * @returns {string} le contenu du fichier, BOM compris
+ */
+export function fabriquerCSVPartenariats(lignes) {
+  const entete = COLONNES_PARTENARIAT.map(([nom]) => `"${nom}"`).join(';');
+  const corps = (lignes || []).map(
+    (e) => COLONNES_PARTENARIAT.map(([, lire]) => lire(e)).join(';')
+  );
+  return '﻿' + [entete, ...corps].join('\r\n') + '\r\n';
+}
+
+/** partenariats-zawiya-2026-12-11.csv */
+export function nomFichierCSVPartenariats(date = new Date()) {
+  return nomFichierCSV(date).replace('engagements-', 'partenariats-');
+}
+
 /** engagements-zawiya-2026-10-25.csv */
 export function nomFichierCSV(date = new Date()) {
   const p = Object.fromEntries(
