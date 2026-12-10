@@ -62,7 +62,13 @@ export async function executerRappels(req) {
     if (parametres.mode_test) {
       const autorises = (parametres.destinataires_test || []).map((a) => a.toLowerCase());
       if (!c.email || !autorises.includes(c.email.toLowerCase())) {
-        await marquer(c, mois, 'email', 'ignore', 'mode test : destinataire non listé');
+        // La mise à l'écart reste tracée, mais sous « en_attente » et non
+        // « ignore » : engagements_a_rappeler() écarte les statuts « envoye »
+        // et « ignore », si bien qu'une trace « ignore » faisait perdre
+        // définitivement le rappel du mois à cet adhérent, y compris après la
+        // levée du mode test. « en_attente » dit la vérité — l'envoi reste dû
+        // — et laisse l'adhérent éligible au passage suivant.
+        await marquer(c, mois, 'email', 'en_attente', 'mode test : destinataire non listé');
         resultats.ignores++;
         continue;
       }
@@ -151,7 +157,7 @@ async function marquer(c, mois, canal, statut, detail) {
     envoye_le: statut === 'envoye' ? new Date().toISOString() : null,
   };
   if (statut === 'echec') champs.derniere_erreur = detail;
-  if (statut === 'ignore') champs.motif_ignore = detail;
+  if (statut === 'ignore' || statut === 'en_attente') champs.motif_ignore = detail;
 
   try {
     await inserer('rappels', champs);

@@ -417,9 +417,35 @@ setTimeout(() => {
   v('le texte mandaté reste visible hors du volet',
     Boolean(sect.querySelector('.sect-lead'))
       && !sect.querySelector('.sect-lead').closest('details'));
-  v('le volet s\'ouvre quand un lien le vise',
-    /location\.hash === '#adhesion-association'/.test(html)
-      && /hashchange/.test(html));
+  // Ce contrôle vérifiait la présence d'une chaîne du code source. Il teste
+  // désormais le comportement : on pose l'ancre, on émet hashchange, et on
+  // regarde si le bloc visé est réellement ouvert. Deux sens à couvrir —
+  // une cible qui EST un bloc replié (#referencer), et une section qui en
+  // CONTIENT un (#adhesion-association).
+  v('un lien vers un bloc replié l\'ouvre, dans les deux sens', (() => {
+    const w = d.defaultView;
+    const essai = (id) => {
+      const cible = d.getElementById(id);
+      if (!cible) return false;
+      d.querySelectorAll('details').forEach((x) => { x.open = false; });
+      w.location.hash = '#' + id;
+      w.dispatchEvent(new w.Event('hashchange'));
+      const bloc = cible.tagName === 'DETAILS'
+        ? cible
+        : (cible.querySelectorAll('details').length === 1
+            ? cible.querySelector('details') : null);
+      return Boolean(bloc && bloc.open === true);
+    };
+    return essai('adhesion-association') && essai('referencer');
+  })());
+  v('une section à plusieurs volets ne se déploie pas entièrement', (() => {
+    const w = d.defaultView;
+    d.querySelectorAll('details').forEach((x) => { x.open = false; });
+    w.location.hash = '#dahiras';
+    w.dispatchEvent(new w.Event('hashchange'));
+    return [...d.getElementById('dahiras').querySelectorAll('details')]
+      .every((x) => x.open === false);
+  })());
   v('les liens du menu visent bien la rubrique',
     [...d.querySelectorAll('a[href="#adhesion-association"]')].length >= 1);
 
