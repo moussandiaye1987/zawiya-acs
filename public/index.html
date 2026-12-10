@@ -291,6 +291,11 @@ p{margin:0 0 1em}
 /* « facultatif » doit être lisible sans peser : ni majuscules espacées, ni gras. */
 .fac{font-family:"Alegreya Sans",system-ui,sans-serif; font-size:.82rem;
   font-weight:400; font-style:italic; color:var(--encre-2); margin-left:.3rem}
+/* .aide est aligné à droite partout ailleurs : c'est juste pour une
+   indication d'une ligne sous un champ. Ici ce sont des paragraphes de
+   guidage en tête de bloc, qu'un alignement à droite rend pénibles à lire. */
+.bloc-partenaire > .aide{text-align:left; font-size:.88rem; margin:0 0 .7rem;
+  max-width:62ch}
 
 /* ---------- programme, critères, zones ---------- */
 .niveaux{display:grid; grid-template-columns:1fr 1fr; gap:clamp(1.2rem,3vw,2.2rem)}
