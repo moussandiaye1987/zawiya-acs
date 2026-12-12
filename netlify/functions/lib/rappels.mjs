@@ -1,6 +1,6 @@
 import { lire, inserer, majParId, rpc, baseConfiguree } from './db.mjs';
 import { envoyer, gabarit, echapper } from './mail.mjs';
-import { euros, signer } from './commun.mjs';
+import { euros, signer, PREFIXE_TEST } from './commun.mjs';
 
 /**
  * Rappel mensuel de contribution, par e-mail.
@@ -25,27 +25,60 @@ export async function executerRappels(req) {
 
   // Le contrôle du secret appartient au point d'entrée HTTP (rappels-test.mjs) :
   // la tâche planifiée, elle, n'est pas exposée sur le réseau.
-  const forcer = req ? new URL(req.url).searchParams.get('forcer') === '1' : false;
+  const parametresURL = req ? new URL(req.url).searchParams : null;
+  const forcer = parametresURL ? parametresURL.get('forcer') === '1' : false;
+
+  /* --- simulation de planification ---------------------------------
+     `?simuler=2026-12-31T18:00:00+01:00` répond à une seule question :
+     à cette date et à cette heure, la tâche partirait-elle, et vers qui ?
+
+     Elle n'envoie RIEN et n'écrit RIEN. C'est ce qui la distingue de
+     l'outil « M'envoyer un exemple de rappel », qui envoie pour de bon
+     mais sur des données fictives. Deux questions différentes, deux
+     outils : confondre les deux, c'est croire qu'on a vérifié la
+     planification parce qu'on a reçu un message.
+     ----------------------------------------------------------------- */
+  const simuler = parametresURL ? parametresURL.get('simuler') : null;
+  let instant = new Date();
+  if (simuler) {
+    instant = new Date(simuler);
+    if (Number.isNaN(instant.getTime())) {
+      return rep({ ok: false, motif: `date de simulation illisible : ${simuler}` }, 400);
+    }
+  }
+  const simulation = Boolean(simuler);
 
   const parametres = (await lire('parametres_rappels', 'select=*&id=eq.1'))[0];
   if (!parametres) return rep({ ok: false, motif: 'paramètres absents' });
   if (!parametres.actifs && !forcer) {
-    return rep({ ok: true, action: 'aucune', motif: 'rappels désactivés' });
+    return rep({
+      ok: true, action: 'aucune', motif: 'rappels désactivés',
+      ...(simulation ? { simulation: true, instant: instant.toISOString() } : {}),
+    });
   }
 
-  const maintenant = new Date();
+  const maintenant = instant;
   const local = partiesLocales(maintenant, parametres.fuseau || 'Europe/Paris');
+
+  const jourAttendu =
+    parametres.jour_du_mois === 'dernier'
+      ? dernierJourDuMois(local.annee, local.mois)
+      : Number(parametres.jour_du_mois);
 
   if (!forcer) {
     if (local.heure !== Number(parametres.heure_locale)) {
-      return rep({ ok: true, action: 'aucune', motif: `heure ${local.heure} ≠ ${parametres.heure_locale}` });
+      return rep({
+        ok: true, action: 'aucune', motif: `heure ${local.heure} ≠ ${parametres.heure_locale}`,
+        ...(simulation ? { simulation: true, instant: instant.toISOString(),
+          jour_local: local.jour, heure_locale: local.heure, jour_attendu: jourAttendu } : {}),
+      });
     }
-    const jourAttendu =
-      parametres.jour_du_mois === 'dernier'
-        ? dernierJourDuMois(local.annee, local.mois)
-        : Number(parametres.jour_du_mois);
     if (local.jour !== jourAttendu) {
-      return rep({ ok: true, action: 'aucune', motif: `jour ${local.jour} ≠ ${jourAttendu}` });
+      return rep({
+        ok: true, action: 'aucune', motif: `jour ${local.jour} ≠ ${jourAttendu}`,
+        ...(simulation ? { simulation: true, instant: instant.toISOString(),
+          jour_local: local.jour, heure_locale: local.heure, jour_attendu: jourAttendu } : {}),
+      });
     }
   }
 
@@ -55,6 +88,38 @@ export async function executerRappels(req) {
 
   const candidats = await rpc('engagements_a_rappeler', { p_mois: mois, p_canal: 'email' });
   const resultats = { mois, examines: candidats.length, envoyes: 0, echecs: 0, ignores: 0 };
+
+  /* --- la simulation s'arrête ici : elle rend compte, elle n'agit pas. */
+  if (simulation) {
+    const autorises = (parametres.destinataires_test || []).map((a) => a.toLowerCase());
+    const sort = candidats.map((c) => {
+      if (parametres.mode_test && (!c.email || !autorises.includes(c.email.toLowerCase()))) {
+        return { reference: c.reference, sort: 'écarté', motif: 'mode test : destinataire non listé' };
+      }
+      if (!parametres.canal_email || !c.email) {
+        return { reference: c.reference, sort: 'écarté', motif: 'pas de canal e-mail utilisable' };
+      }
+      return { reference: c.reference, sort: 'recevrait' };
+    });
+    return rep({
+      ok: true,
+      simulation: true,
+      instant: instant.toISOString(),
+      jour_local: local.jour,
+      heure_locale: local.heure,
+      jour_attendu: jourAttendu,
+      heure_attendue: Number(parametres.heure_locale),
+      declenchement: forcer ? 'forcé' : 'la tâche partirait',
+      mois,
+      mode_test: parametres.mode_test === true,
+      adresses_de_test: autorises.length,
+      examines: candidats.length,
+      recevraient: sort.filter((s) => s.sort === 'recevrait').length,
+      ecartes: sort.filter((s) => s.sort === 'écarté').length,
+      detail: sort,
+      avertissement: 'Simulation : aucun e-mail envoyé, aucune ligne écrite.',
+    });
+  }
 
   for (const c of candidats) {
     // Filtre du mode test : tant qu'il est actif, seuls les destinataires
@@ -94,7 +159,24 @@ export async function executerRappels(req) {
   return rep({ ok: true, ...resultats });
 }
 
-async function envoyerRappel(c, mois, nomMois, p) {
+/**
+ * Le message de rappel, et rien d'autre : ni envoi, ni écriture.
+ *
+ * Il est séparé de l'envoi pour une raison précise : l'outil
+ * « M'envoyer un exemple de rappel » doit montrer le message RÉEL, et
+ * non une imitation qui dériverait avec le temps. Les deux chemins
+ * passent par cette fonction ; si le modèle change, l'exemple change.
+ *
+ * @param {object} c   le destinataire : prénom, référence, montant, jeton
+ * @param {string} mois  '2026-12-01'
+ * @param {string} nomMois  'décembre 2026'
+ * @param {object} p   les paramètres de rappel (instructions, contact)
+ * @param {{estTest?: boolean, mention?: string}} [options]
+ *   `mention` est un avertissement inséré en tête, pour un exemple.
+ * @returns {{sujet: string, texte: string, html: string}}
+ */
+export function composerRappel(c, mois, nomMois, p, options = {}) {
+  const estTest = options.estTest === true;
   const base = process.env.URL || '';
   const jeton = signer(c.jeton_prive);
   const lien = (action) =>
@@ -103,7 +185,7 @@ async function envoyerRappel(c, mois, nomMois, p) {
   const lienVerse = lien('j-ai-verse');
   const lienStop = lien('suspendre-rappels');
 
-  const texte = `Bonjour ${c.prenom},
+  const texte = `${options.mention ? options.mention + '\n\n' : ''}Bonjour ${c.prenom},
 
 Merci pour votre soutien au projet de Zawiya Cheikh Ibrahim Niasse.
 Voici votre rappel pour la contribution de ${nomMois}, d'un montant de ${euros(c.montant_mensuel_declare)}.
@@ -117,6 +199,9 @@ Pour modifier ou suspendre votre engagement, contactez-nous à ${p.contact_diffi
 Merci pour votre participation.`;
 
   const html = gabarit(`Votre contribution de ${escapeMois(nomMois)}`, `
+    ${options.mention ? `<p style="background:#fdf1e3;border:2px dashed #b4641e;padding:10px 14px">
+      <strong style="color:#b4641e;text-transform:uppercase;letter-spacing:.06em">Message de test</strong><br>
+      ${echapper(options.mention)}</p>` : ''}
     <p>Bonjour ${echapper(c.prenom)},</p>
     <p>Merci pour votre soutien au projet de Zawiya Cheikh Ibrahim Niasse.</p>
     <p>Voici votre rappel pour la contribution de <strong>${escapeMois(nomMois)}</strong>,
@@ -131,11 +216,19 @@ Merci pour votre participation.`;
       ${lienStop ? `<br><a href="${lienStop}" style="color:#1E7A43">Ne plus recevoir ces rappels</a> — cela n'annule pas votre engagement.` : ''}
     </p>`);
 
-  const resultat = await envoyer({
-    destinataire: c.email,
-    sujet: `Votre contribution de ${nomMois} — ${c.reference}`,
+  return {
+    sujet: `${estTest ? PREFIXE_TEST + ' ' : ''}Votre contribution de ${nomMois} — ${c.reference}`,
     texte,
     html,
+  };
+}
+
+async function envoyerRappel(c, mois, nomMois, p) {
+  const message = composerRappel(c, mois, nomMois, p);
+
+  const resultat = await envoyer({
+    destinataire: c.email,
+    ...message,
   });
 
   await marquer(
