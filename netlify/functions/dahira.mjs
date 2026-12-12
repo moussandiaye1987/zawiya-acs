@@ -6,6 +6,7 @@ import {
   json, erreur, corpsJSON, nettoyer, estEmail, empreinteIP, suspectRobot,
   departementDepuisCP, fabriquerReference, VERSION_CONSENTEMENT, ZONES,
   destinatairesAssociation,
+  fauteAdresseDeTest, destinatairesSelonMode, sujetSelonMode, encartTest, enteteTest,
 } from './lib/commun.mjs';
 
 export const config = { path: '/api/dahira' };
@@ -47,6 +48,10 @@ export default async (req) => {
   if (!estEmail(champs.responsable_email)) {
     fautes.responsable_email = 'Indiquez un e-mail valide pour le responsable.';
   }
+  // Mode test : l'adresse doit appartenir à la liste autorisée.
+  const estTest = d.est_test === true;
+  const fauteTest = fauteAdresseDeTest(estTest, champs.responsable_email);
+  if (!fautes.responsable_email && fauteTest) fautes.responsable_email = fauteTest;
   if (champs.zone && !ZONES.includes(champs.zone)) fautes.zone = 'Zone inconnue.';
   if (d.consentement_publication !== true) {
     fautes.consentement_publication =
@@ -94,7 +99,7 @@ export default async (req) => {
     consentement_publication: true,
     consentement_version: VERSION_CONSENTEMENT,
     statut: 'En attente',            // jamais publiée automatiquement
-    est_test: d.est_test === true,
+    est_test: estTest,
     ip_hash,
   };
 
@@ -129,7 +134,11 @@ export default async (req) => {
 };
 
 async function notifier(f) {
-  const destAssoc = destinatairesAssociation();
+  const estTest = f.est_test === true;
+  // En mode test, le bureau ne reçoit rien : son message est détourné
+  // vers les adresses de test, et la liste vide bloque tout envoi.
+  const bureau = destinatairesSelonMode(estTest, destinatairesAssociation(), 'bureau');
+  const destAssoc = bureau.adresses;
   const taches = [];
 
   // Comme pour les engagements : le message est bâti une seule fois, puis
@@ -143,10 +152,19 @@ async function notifier(f) {
       taches.push(journaliser(f, adresse, 'dahira_association',
         envoyer({ ...message, destinataire: adresse })));
     }
+  } else if (bureau.motif) {
+    taches.push(journaliser(f, '(aucun)', 'dahira_association',
+      Promise.resolve({ envoye: false, motif: bureau.motif })));
   }
 
-  if (f.responsable_email) {
+  const personne = destinatairesSelonMode(estTest, [f.responsable_email], 'personne');
+  if (!personne.adresses.length && f.responsable_email && personne.motif) {
+    taches.push(journaliser(f, '(aucun)', 'dahira_responsable',
+      Promise.resolve({ envoye: false, motif: personne.motif })));
+  }
+  if (personne.adresses.length) {
     const corps = `
+      ${encartTest(estTest, 'personne')}
       <p>Bonjour ${echapper(f.responsable_nom)},</p>
       <p>Nous avons bien reçu la fiche de la Dahira <strong>${echapper(f.nom)}</strong>.</p>
       <p style="background:#EFE8DC;border-left:3px solid #1E7A43;padding:10px 14px">
@@ -155,10 +173,11 @@ async function notifier(f) {
       </p>
       <p>Référence de votre demande : <strong>${echapper(f.reference)}</strong>.</p>
       <p style="font-size:13px;color:#6b7d71">Aucun paiement n'a été effectué et ce référencement n'engage aucune contribution financière.</p>`;
-    taches.push(journaliser(f, f.responsable_email, 'dahira_responsable', envoyer({
-      destinataire: f.responsable_email,
-      sujet: `Votre demande de référencement est reçue — ${f.reference}`,
-      texte: `Bonjour ${f.responsable_nom},\n\nNous avons bien reçu la fiche de la Dahira ${f.nom}.\nSa publication dans l'annuaire est soumise à la validation de l'association : elle n'apparaît pas encore sur le site.\nRéférence : ${f.reference}\n\nAucun paiement n'a été effectué.`,
+    taches.push(journaliser(f, personne.adresses[0], 'dahira_responsable', envoyer({
+      destinataire: personne.adresses[0],
+      sujet: sujetSelonMode(estTest, 'personne', `Votre demande de référencement est reçue — ${f.reference}`),
+      texte: enteteTest(estTest, 'personne')
+        + `Bonjour ${f.responsable_nom},\n\nNous avons bien reçu la fiche de la Dahira ${f.nom}.\nSa publication dans l'annuaire est soumise à la validation de l'association : elle n'apparaît pas encore sur le site.\nRéférence : ${f.reference}\n\nAucun paiement n'a été effectué.`,
       html: gabarit('Demande de référencement reçue', corps),
     })));
   }
@@ -173,11 +192,17 @@ async function notifier(f) {
    un référencement n'est pas une contribution.
    --------------------------------------------------------------------- */
 async function composerMailAssociation(f) {
+  const estTest = f.est_test === true;
+
   // Récapitulatif et export : toutes les fiches, les essais exclus.
+  // En mode test, la source s'inverse — on ne lit QUE les essais, pour
+  // qu'un message d'essai n'emporte jamais les coordonnées des vrais
+  // responsables de Dahira vers une boîte de test.
   let lignes = [];
   let lectureEnEchec = false;
   try {
-    lignes = await lire('v_export_dahiras', 'select=*&est_test=is.false');
+    lignes = await lire('v_export_dahiras',
+      `select=*&est_test=is.${estTest ? 'true' : 'false'}`);
   } catch (err) {
     console.error('mailDahiraAssociation:lecture', err.message);
     lectureEnEchec = true;
@@ -214,8 +239,10 @@ async function composerMailAssociation(f) {
   const recapitulatif = lectureEnEchec
     ? `<p style="color:#B4342A">Le récapitulatif de l'annuaire n'a pas pu être calculé : la base n'a pas répondu. La fiche ci-dessus est bien enregistrée. Ce n'est pas un annuaire vide.</p>`
     : `
-    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:17px;margin:22px 0 4px">L'annuaire des Dahiras</h2>
-    <p style="font-size:13px;color:#6b7d71;margin:0 0 10px">Arrêté au ${horodatage}. Les fiches de test sont exclues.</p>
+    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:17px;margin:22px 0 4px">${estTest ? "Les fiches de test" : "L'annuaire des Dahiras"}</h2>
+    <p style="font-size:13px;color:#6b7d71;margin:0 0 10px">Arrêté au ${horodatage}. ${estTest
+      ? "Ce récapitulatif ne porte que sur les essais : aucune fiche réelle n'y figure."
+      : 'Les fiches de test sont exclues.'}</p>
     ${t.nombre === 0
       ? '<p style="font-size:14px">Aucune fiche enregistrée à ce jour.</p>'
       : `
@@ -234,11 +261,12 @@ async function composerMailAssociation(f) {
   // Un fichier sans aucune ligne n'apprend rien et se lit mal — « le
   // détail des 0 fiches ». Rien n'est joint tant que l'annuaire est vide.
   const pieceJointe = (lectureEnEchec || t.nombre === 0) ? [] : [{
-    nom: nomFichierCSVDahiras(maintenant),
+    nom: nomFichierCSVDahiras(maintenant, estTest),
     base64: Buffer.from(fabriquerCSVDahiras(lignes), 'utf8').toString('base64'),
   }];
 
   const corps = `
+    ${encartTest(estTest, 'bureau')}
     <p><strong>Nouvelle demande de référencement.</strong> La fiche est en attente et n'apparaît pas encore sur le site.</p>
     ${laFiche}
     <p>Pour publier : passer le statut de « En attente » à « Publiée » dans la table <code>dahiras</code>, depuis votre tableau de bord Supabase.</p>
@@ -248,7 +276,7 @@ async function composerMailAssociation(f) {
       : ''}`;
 
   const texte = [
-    'Nouvelle demande de référencement en attente de validation.',
+    enteteTest(estTest, 'bureau') + 'Nouvelle demande de référencement en attente de validation.',
     '',
     `Référence : ${f.reference}`,
     `${f.nom} — ${f.ville} ${f.code_postal}`,
@@ -256,7 +284,7 @@ async function composerMailAssociation(f) {
     `Responsable : ${f.responsable_nom} ${f.responsable_email}`,
     `Disciples déclarés : ${f.effectif ?? 'non précisé'}`,
     '',
-    `L'annuaire des Dahiras, arrêté au ${horodatage} :`,
+    `${estTest ? 'Les fiches de test' : "L'annuaire des Dahiras"}, arrêté au ${horodatage} :`,
     ...(lectureEnEchec
       ? ["Récapitulatif indisponible : la base n'a pas répondu. Ce n'est pas un annuaire vide."]
       : t.nombre === 0
@@ -277,7 +305,7 @@ async function composerMailAssociation(f) {
   ].join('\n');
 
   return {
-    sujet: `Dahira à valider — ${f.nom} (${f.ville})`,
+    sujet: sujetSelonMode(estTest, 'bureau', `Dahira à valider — ${f.nom} (${f.ville})`),
     texte,
     html: gabarit('Dahira à valider', corps),
     pieces: pieceJointe,

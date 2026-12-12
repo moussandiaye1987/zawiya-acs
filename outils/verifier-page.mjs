@@ -641,7 +641,17 @@ setTimeout(() => {
     domTest.window.document.getElementById('bandeauTest').hidden === false);
   v('il dit que l\'essai ne comptera pas', (() => {
     const t = domTest.window.document.getElementById('bandeauTest').textContent;
-    return /totaux publics/.test(t) && /suivi/.test(t) && /\?test=1/.test(t);
+    // Le bandeau ne renvoie plus à l'adresse : le mode se retient d'une
+    // page à l'autre, et c'est le bouton « Quitter » qui en sort.
+    return /totaux publics/.test(t) && /suivi/.test(t)
+        && /jauge/.test(t) && /aucun rappel/.test(t)
+        && /Quitter le mode test/.test(t);
+  })());
+  v('il indique comment revenir au mode normal', (() => {
+    const d = domTest.window.document;
+    const barre = d.getElementById('barreTest');
+    return Boolean(barre) && Boolean(d.getElementById('quitterTest'))
+        && /ne comptent pas dans le projet/.test(barre.textContent);
   })());
   v('il se voit avant le formulaire',
     d.getElementById('bandeauTest').compareDocumentPosition(d.getElementById('prenom'))

@@ -183,8 +183,8 @@ export function fabriquerCSVPartenariats(lignes) {
 }
 
 /** partenariats-zawiya-2026-12-11.csv */
-export function nomFichierCSVPartenariats(date = new Date()) {
-  return nomFichierCSV(date).replace('engagements-', 'partenariats-');
+export function nomFichierCSVPartenariats(date = new Date(), estTest = false) {
+  return nomFichierCSV(date, estTest).replace('engagements-', 'partenariats-');
 }
 
 /* ---------------------------------------------------------------------
@@ -233,9 +233,9 @@ export function fabriquerCSVDahiras(lignes) {
   return '﻿' + [entete, ...corps].join('\r\n') + '\r\n';
 }
 
-/** dahiras-zawiya-2026-12-12.csv */
-export function nomFichierCSVDahiras(date = new Date()) {
-  return nomFichierCSV(date).replace('engagements-', 'dahiras-');
+/** dahiras-zawiya-2026-12-12.csv, ou TEST-dahiras-… pour un essai. */
+export function nomFichierCSVDahiras(date = new Date(), estTest = false) {
+  return nomFichierCSV(date, estTest).replace('engagements-', 'dahiras-');
 }
 
 /**
@@ -274,14 +274,19 @@ export function totauxDahiras(lignes) {
   };
 }
 
-/** engagements-zawiya-2026-10-25.csv */
-export function nomFichierCSV(date = new Date()) {
+/**
+ * engagements-zawiya-2026-10-25.csv — ou TEST-engagements-… pour un
+ * fichier d'essai. Le préfixe est en tête du nom, et en capitales : dans
+ * un dossier de téléchargements, un fichier d'essai ne doit jamais
+ * pouvoir passer pour le fichier de suivi réel.
+ */
+export function nomFichierCSV(date = new Date(), estTest = false) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('fr-CA', {
       timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
     }).formatToParts(date).map((x) => [x.type, x.value])
   );
-  return `engagements-zawiya-${p.year}-${p.month}-${p.day}.csv`;
+  return `${estTest ? 'TEST-' : ''}engagements-zawiya-${p.year}-${p.month}-${p.day}.csv`;
 }
 
 /**

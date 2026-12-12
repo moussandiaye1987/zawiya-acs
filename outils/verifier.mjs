@@ -41,6 +41,7 @@ function reinitialiser(){
   APPELS.mails.length = 0; APPELS.rpc.length = 0; APPELS.echecMail = false; APPELS.echecPour = null;
   APPELS.geocodages.length = 0; APPELS.geocodageEnPanne = false; APPELS.soumissionsRecentes = 0;
   APPELS.lectureDahirasEnPanne = false; APPELS.lecturesDahiras = 0;
+  APPELS.lecturesDahirasEssais = 0; APPELS.annuaireVide = false;
   APPELS.brevoConsultations.length = 0; APPELS.bloquees = []; APPELS.evenements = {};
 }
 
@@ -142,6 +143,12 @@ globalThis.fetch = async (url, options = {}) => {
     }
     if(table === 'v_export_dahiras'){
       if(APPELS.lectureDahirasEnPanne) return repJSON({ message:'base injoignable' }, 500);
+      if(APPELS.annuaireVide) return repJSON([]);
+      // Mode test : la fonction demande les essais, et non leur contraire.
+      if(u.searchParams.get('est_test') === 'is.true'){
+        APPELS.lecturesDahirasEssais = (APPELS.lecturesDahirasEssais || 0) + 1;
+        return repJSON((BASE.dahiras || []).filter(d => d.est_test));
+      }
       // La vue, en base, ne filtre PAS les essais : c'est à l'appelant de
       // le demander. Le banc refuse donc une lecture qui ne le demande
       // pas, pour qu'un oubli se voie ici et non dans un fichier joint.
@@ -196,15 +203,35 @@ globalThis.fetch = async (url, options = {}) => {
 
     if(methode === 'DELETE'){
       const q = u.searchParams;
-      const garder = lignes.filter(l => {
-        for(const [k, v] of q){
-          if(k === 'select') continue;
-          const brut = String(v);
-          if(brut.startsWith('lt.') && !(String(l[k]) < brut.slice(3))) return true;
-          if(brut.startsWith('eq.') && String(l[k]) !== brut.slice(3)) return true;
+      // Un filtre que le banc ne sait pas lire ne doit JAMAIS être
+      // traité comme « aucun filtre » : il effacerait toute la table, et
+      // le banc validerait en silence une suppression catastrophique.
+      // On refuse, comme le ferait PostgREST devant un opérateur
+      // inconnu, de sorte que le défaut se voie ici.
+      const criteres = [];
+      for(const [k, v] of q){
+        if(k === 'select' || k === 'limit' || k === 'order') continue;
+        const brut = String(v);
+        if(brut.startsWith('eq.')){
+          const val = brut.slice(3);
+          criteres.push(l => String(l[k]) === val);
+        } else if(brut.startsWith('lt.')){
+          const val = brut.slice(3);
+          criteres.push(l => String(l[k]) < val);
+        } else if(brut.startsWith('is.')){
+          const val = brut.slice(3);
+          const attendu = val === 'true' ? true : val === 'false' ? false : null;
+          criteres.push(l => attendu === null
+            ? (l[k] ?? null) === null
+            : Boolean(l[k]) === attendu);
+        } else {
+          return repJSON({ message: `opérateur non pris en charge par le banc : ${k}=${brut}` }, 400);
         }
-        return false;   // la ligne correspond : on la retire
-      });
+      }
+      if(!criteres.length){
+        return repJSON({ message: 'suppression sans filtre : refusée par le banc' }, 400);
+      }
+      const garder = lignes.filter(l => !criteres.every(c => c(l)));
       lignes.length = 0; lignes.push(...garder);
       return new Response(null, { status: 204 });
     }
@@ -239,6 +266,11 @@ globalThis.fetch = async (url, options = {}) => {
         const attendu = val === 'true' ? true : val === 'false' ? false : null;
         resultat = resultat.filter(l => (l[k] ?? null) === attendu
           || (attendu === false && !l[k]) || (attendu === true && Boolean(l[k])));
+      } else if(brut.startsWith('not.in.')){
+        // not.in.("Annulé","Doublon") — guillemets facultatifs côté PostgREST
+        const valeurs = brut.slice(7).replace(/^\(|\)$/g, '').split(',')
+          .map(s => s.trim().replace(/^"|"$/g, ''));
+        resultat = resultat.filter(l => !valeurs.includes(String(l[k] ?? '')));
       } else if(brut.startsWith('gte.')){
         const val = brut.slice(4);
         resultat = resultat.filter(l => String(l[k] ?? '') >= val);
@@ -540,16 +572,16 @@ serie('DAHIRA — récapitulatif de l’annuaire et fichier joint');
     APPELS.lecturesDahiras === 1);
 
   /* --- annuaire vide : rien de joint, et pas de « 0 fiche » -------- */
+  // Cas défensif : la lecture aboutit mais ne rend aucune ligne.
   reinitialiser();
-  BASE.dahiras.push({ id:'d-t', reference:'TESTD-2026-BBBBBB', nom:'Essai',
-    ville:'Nulle', code_postal:'93100', statut:'Publiée', est_test:true });
-  // La fiche déposée est elle-même un essai : l'annuaire retenu reste vide.
-  await dahira(poster({ ...nouvelleFiche('C'), est_test:true }));
+  APPELS.annuaireVide = true;
+  await dahira(poster(nouvelleFiche('C')));
   const vide = pourBureau()[0];
   verifier('aucun fichier n’est joint quand l’annuaire retenu est vide',
     !vide.attachment || vide.attachment.length === 0);
   verifier('le message dit « aucune fiche » plutôt que « 0 fiche »',
     /Aucune fiche enregistrée/.test(vide.textContent) && !/0 fiche/.test(vide.textContent));
+  APPELS.annuaireVide = false;
 
   /* --- lecture en panne : jamais un faux zéro ---------------------- */
   reinitialiser();
@@ -1925,6 +1957,373 @@ console.log('\n' + '─'.repeat(60));
     !/PARTENAIRE-/.test(texte));
   verifier('les propositions n\'entrent pas dans le compteur des engagements',
     pub.engagements_enregistres === 0 && (pub.mensuel_declare_total || 0) === 0);
+}
+
+
+/* =====================================================================
+   MODE TEST — garde-fou des envois
+   =====================================================================
+   Le danger principal n'est pas qu'un essai soit comptabilisé : les vues
+   l'excluent déjà. C'est qu'un essai fasse PARTIR quelque chose — un
+   message vers le bureau, ou pire, le fichier des vrais participants
+   vers une boîte d'essai. Cette série porte là-dessus.
+   ===================================================================== */
+serie('MODE TEST — aucune adresse configurée');
+{
+  reinitialiser();
+  delete process.env.DESTINATAIRES_TEST;
+
+  const r = await engagement(requete(engagementValide({
+    email:'quelquun@exemple.test', est_test:true,
+  })));
+  verifier('la saisie d’essai est acceptée', r.status === 200);
+  verifier('elle est enregistrée comme essai',
+    BASE.engagements.length === 1 && BASE.engagements[0].est_test === true);
+  verifier('AUCUN e-mail ne part', APPELS.mails.length === 0);
+  verifier('le bureau ne reçoit rien',
+    !APPELS.mails.some(m => m.to.some(t => /bureau|second/.test(t.email))));
+  verifier('le silence est journalisé, avec son motif',
+    BASE.journal_notifications.length === 2
+    && BASE.journal_notifications.every(j => j.statut === 'echec'
+      && /aucune adresse de test configurée/.test(j.derniere_erreur || '')));
+}
+
+serie('MODE TEST — liste configurée');
+{
+  reinitialiser();
+  process.env.DESTINATAIRES_TEST = 'essai@exemple.test, essai2@exemple.test';
+
+  // Un engagement réel déjà en base : c'est lui qui ne doit jamais sortir.
+  BASE.engagements.push({
+    id:'e-reel', reference:'ZAWIYA-2026-REEL11', prenom:'Fatou', nom:'Sarr',
+    email:'fatou.sarr@vraie-adresse.test', telephone:'0600000000',
+    montant_mensuel_declare:25, devise:'EUR', periodicite:'mensuelle',
+    duree_mois:24, total_previsionnel:600, forfait:'bronze', statut:'Nouveau',
+    zone:'Île-de-France', est_test:false, recu_le:'2026-11-04T21:54:32Z',
+  });
+
+  const r = await engagement(requete(engagementValide({
+    prenom:'ESSAI', nom:'Machine', email:'essai@exemple.test', est_test:true,
+  })));
+  verifier('la saisie d’essai est acceptée', r.status === 200);
+
+  const versBureau = APPELS.mails.filter(m => /Engagement ZAWIYA/.test(m.subject));
+  const versPersonne = APPELS.mails.filter(m => /Votre engagement/.test(m.subject));
+
+  verifier('le bureau réel ne reçoit rien',
+    !APPELS.mails.some(m => m.to.some(t => /^(bureau|second)@/.test(t.email))));
+  verifier('le message du bureau est détourné vers les adresses de test',
+    versBureau.length === 2
+    && versBureau.map(m => m.to[0].email).sort().join(',') === 'essai2@exemple.test,essai@exemple.test');
+  verifier('l’accusé part à l’adresse saisie, qui est une adresse de test',
+    versPersonne.length === 1 && versPersonne[0].to[0].email === 'essai@exemple.test');
+
+  verifier('l’objet est préfixé [TEST ZAWIYA]',
+    APPELS.mails.every(m => m.subject.startsWith('[TEST ZAWIYA]')));
+  verifier('le rôle du message est nommé dans l’objet',
+    versBureau.every(m => m.subject.includes('(bureau)'))
+    && versPersonne.every(m => m.subject.includes('(participant)')));
+  verifier('le corps rappelle qu’il s’agit d’un test',
+    APPELS.mails.every(m => /MESSAGE DE TEST/.test(m.textContent)));
+
+  /* --- la fuite à empêcher --------------------------------------- */
+  const csv = Buffer.from(versBureau[0].attachment[0].content, 'base64').toString('utf8');
+  verifier('le fichier joint est nommé TEST-',
+    /^TEST-engagements-zawiya-\d{4}-\d{2}-\d{2}\.csv$/.test(versBureau[0].attachment[0].name),
+    versBureau[0].attachment[0].name);
+  verifier('AUCUN participant réel dans le fichier d’essai',
+    !csv.includes('fatou.sarr@vraie-adresse.test') && !csv.includes('ZAWIYA-2026-REEL11'));
+  verifier('l’essai, lui, y figure', csv.includes('ESSAI'));
+  verifier('le récapitulatif annonce qu’il ne porte que sur les essais',
+    /ne porte que sur les essais/.test(versBureau[0].htmlContent));
+  verifier('aucun montant réel dans le récapitulatif d’essai',
+    !versBureau[0].textContent.includes('ZAWIYA-2026-REEL11'));
+}
+
+serie('MODE TEST — adresse hors liste');
+{
+  reinitialiser();
+  process.env.DESTINATAIRES_TEST = 'essai@exemple.test';
+
+  const r = await engagement(requete(engagementValide({
+    email:'quelquun.dautre@exemple.test', est_test:true,
+  })));
+  const c = await r.json();
+  verifier('la saisie est refusée', r.status === 422);
+  verifier('la faute porte sur le champ e-mail', Boolean(c.fautes && c.fautes.email));
+  verifier('le message est clair sans citer les adresses autorisées',
+    /adresse de test autorisée/.test(c.fautes.email)
+    && !c.fautes.email.includes('essai@exemple.test'));
+  verifier('rien n’est enregistré', BASE.engagements.length === 0);
+  verifier('aucun e-mail ne part', APPELS.mails.length === 0);
+
+  // La même adresse hors mode test reste parfaitement valable.
+  const r2 = await engagement(requete(engagementValide({
+    email:'quelquun.dautre@exemple.test',
+  })));
+  verifier('hors mode test, la même adresse est acceptée', r2.status === 200);
+  // L'adresse exacte du bureau varie selon les séries : on vérifie que
+  // ce sont bien les destinataires configurés qui reçoivent.
+  const bureauConfigure = String(process.env.EMAIL_ASSOCIATION).split(/[,;\s]+/)[0];
+  verifier('hors mode test, le bureau reçoit normalement',
+    APPELS.mails.some(m => m.to[0].email === bureauConfigure), bureauConfigure);
+  verifier('hors mode test, l’objet n’est pas préfixé',
+    APPELS.mails.every(m => !m.subject.startsWith('[TEST ZAWIYA]')));
+  verifier('hors mode test, le fichier n’est pas nommé TEST-',
+    APPELS.mails.filter(m => m.attachment)
+      .every(m => !m.attachment[0].name.startsWith('TEST-')));
+}
+
+serie('MODE TEST — référencement d’une Dahira');
+{
+  reinitialiser();
+  process.env.DESTINATAIRES_TEST = 'essai@exemple.test';
+
+  // Une fiche réelle déjà référencée : elle ne doit pas sortir non plus.
+  BASE.dahiras.push({
+    id:'d-reel', reference:'DAHIRA-2026-REEL11', nom:'Dahira Nasrul Ilm',
+    ville:'Montreuil', code_postal:'93100', zone:'Île-de-France',
+    statut:'Publiée', responsable_nom:'Moussa Ndiaye',
+    responsable_email:'moussa@vraie-adresse.test', effectif:40, est_test:false,
+  });
+
+  const r = await dahira(requete({
+    nom:'DAHIRA D’ESSAI', ville:'Ville d’essai', code_postal:'93100',
+    responsable_nom:'Essai Machine', responsable_email:'essai@exemple.test',
+    zone:'Île-de-France', consentement_publication:true, est_test:true,
+    duree_saisie_ms:9000,
+  }, 'https://site.test/api/dahira'));
+  verifier('la fiche d’essai est acceptée', r.status === 200);
+  verifier('elle est marquée comme essai',
+    BASE.dahiras.filter(d => d.est_test).length === 1);
+  verifier('son statut reste « En attente » : rien n’est publié',
+    BASE.dahiras.find(d => d.est_test).statut === 'En attente');
+
+  const versBureau = APPELS.mails.filter(m => /Dahira à valider/.test(m.subject));
+  verifier('le bureau réel ne reçoit rien',
+    !APPELS.mails.some(m => m.to.some(t => /^(bureau|second)@/.test(t.email))));
+  verifier('le message est détourné vers l’adresse de test',
+    versBureau.length === 1 && versBureau[0].to[0].email === 'essai@exemple.test');
+  verifier('l’objet est préfixé et le rôle nommé',
+    versBureau[0].subject.startsWith('[TEST ZAWIYA] (bureau)'));
+  verifier('le fichier joint est nommé TEST-',
+    /^TEST-dahiras-zawiya-\d{4}-\d{2}-\d{2}\.csv$/.test(versBureau[0].attachment[0].name),
+    versBureau[0].attachment[0].name);
+
+  const csv = Buffer.from(versBureau[0].attachment[0].content, 'base64').toString('utf8');
+  verifier('AUCUNE fiche réelle dans le fichier d’essai',
+    !csv.includes('moussa@vraie-adresse.test') && !csv.includes('DAHIRA-2026-REEL11'));
+  verifier('l’essai, lui, y figure', csv.includes('ESSAI'));
+  verifier('la lecture a bien demandé les essais, et non leur contraire',
+    APPELS.lecturesDahirasEssais === 1 && APPELS.lecturesDahiras === 0);
+  verifier('l’accusé au responsable part à l’adresse de test',
+    APPELS.mails.some(m => /référencement est reçue/.test(m.subject)
+      && m.to[0].email === 'essai@exemple.test'));
+}
+
+serie('MODE TEST — un essai ne bloque pas une vraie saisie');
+{
+  reinitialiser();
+  process.env.DESTINATAIRES_TEST = 'essai@exemple.test';
+
+  await engagement(requete(engagementValide({ email:'essai@exemple.test', est_test:true })));
+  const r = await engagement(requete(engagementValide({ email:'essai@exemple.test' })));
+  verifier('la même adresse reste utilisable pour un vrai engagement',
+    r.status === 200, 'statut ' + r.status);
+
+  await dahira(requete({
+    nom:'Dahira Nasrul Ilm', ville:'Montreuil', code_postal:'93100',
+    responsable_nom:'X', responsable_email:'essai@exemple.test',
+    consentement_publication:true, est_test:true, duree_saisie_ms:9000,
+  }, 'https://site.test/api/dahira'));
+  const r2 = await dahira(requete({
+    nom:'Dahira Nasrul Ilm', ville:'Montreuil', code_postal:'93100',
+    responsable_nom:'Moussa Ndiaye', responsable_email:'moussa@exemple.test',
+    consentement_publication:true, duree_saisie_ms:9000,
+  }, 'https://site.test/api/dahira'));
+  verifier('la même Dahira, dans la même ville, reste référençable pour de vrai',
+    r2.status === 200, 'statut ' + r2.status);
+
+  delete process.env.DESTINATAIRES_TEST;
+}
+
+
+serie('NETTOYAGE DES ESSAIS');
+{
+  const { default: essais } = await import('../netlify/functions/essais.mjs');
+  // La clé d'administration change selon les séries : on lit celle qui
+  // est en vigueur plutôt que d'en recopier une.
+  const CLE = () => process.env.SECRET_ADMIN;
+  const ouvrir = (cle) => new Request('https://site.test/api/essais?cle=' + cle);
+  const poster = (corps, cle = CLE()) => new Request(
+    'https://site.test/api/essais?cle=' + cle,
+    { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(corps) });
+
+  reinitialiser();
+  BASE.engagements.push(
+    { id:'e1', reference:'ZAWIYA-REEL-1', prenom:'Fatou', nom:'Sarr',
+      email:'fatou@vraie.test', montant_mensuel_declare:25, devise:'EUR',
+      statut:'Nouveau', est_test:false, recu_le:'2026-11-04T21:54:32Z' },
+    { id:'e2', reference:'ZAWIYA-ESSAI-1', prenom:'ESSAI', nom:'Machine',
+      email:'essai@exemple.test', montant_mensuel_declare:5, devise:'EUR',
+      statut:'Nouveau', est_test:true, recu_le:'2026-12-12T10:00:00Z' },
+    { id:'e3', reference:'ZAWIYA-ESSAI-2', prenom:'ESSAI', nom:'Machine',
+      email:'essai@exemple.test', montant_mensuel_declare:5, devise:'EUR',
+      statut:'Nouveau', est_test:true, recu_le:'2026-12-12T10:05:00Z' },
+  );
+
+  let r = await essais(ouvrir('mauvaise-cle'));
+  verifier('sans la bonne clé, 403', r.status === 403);
+
+  r = await essais(ouvrir(CLE()));
+  const vue = await r.text();
+  verifier('la page s’ouvre avec la clé', r.status === 200);
+  verifier('elle refuse d’être indexée',
+    r.headers.get('X-Robots-Tag').includes('noindex') && /noindex/.test(vue));
+  verifier('elle interdit la mise en cache', r.headers.get('Cache-Control') === 'no-store');
+  verifier('elle annonce le nombre d’essais avant toute suppression',
+    /<strong>2<\/strong>\s*saisies d'essai/.test(vue));
+  verifier('elle liste les références d’essai',
+    vue.includes('ZAWIYA-ESSAI-1') && vue.includes('ZAWIYA-ESSAI-2'));
+  verifier('elle ne cite aucune saisie réelle', !vue.includes('ZAWIYA-REEL-1'));
+  verifier('elle prévient de la cascade sur les rappels et versements',
+    /cascade/.test(vue));
+  verifier('la clé n’apparaît pas en clair dans la page', !vue.includes(CLE()));
+
+  /* --- les refus ---------------------------------------------------- */
+  r = await essais(poster({ table:'engagements', nombre_attendu:2, confirmation:'oui' }));
+  let c = await r.json();
+  verifier('sans le mot exact, refus', r.status === 400 && !c.ok);
+  verifier('rien n’est supprimé', BASE.engagements.length === 3);
+
+  r = await essais(poster({ table:'versements', nombre_attendu:2,
+    confirmation:'SUPPRIMER LES ESSAIS' }));
+  verifier('une table hors de la liste fermée est refusée', r.status === 400);
+
+  r = await essais(poster({ table:'engagements', nombre_attendu:5,
+    confirmation:'SUPPRIMER LES ESSAIS' }));
+  c = await r.json();
+  verifier('un nombre qui ne correspond plus arrête tout', r.status === 409);
+  verifier('le refus dit que rien n’a été supprimé', /rien n'a été supprimé/i.test(c.motif));
+  verifier('et en effet rien ne l’a été', BASE.engagements.length === 3);
+
+  /* --- la suppression ----------------------------------------------- */
+  r = await essais(poster({ table:'engagements', nombre_attendu:2,
+    confirmation:'SUPPRIMER LES ESSAIS' }));
+  c = await r.json();
+  verifier('la suppression aboutit', r.status === 200 && c.ok);
+  verifier('elle annonce deux lignes supprimées', c.supprimees === 2);
+  verifier('elle vérifie le résultat plutôt que de l’affirmer',
+    c.verifie === true && c.restantes === 0);
+  verifier('les deux essais ont disparu',
+    !BASE.engagements.some(e => e.est_test));
+  verifier('L’ENGAGEMENT RÉEL EST INTACT',
+    BASE.engagements.length === 1 && BASE.engagements[0].reference === 'ZAWIYA-REEL-1');
+
+  r = await essais(poster({ table:'engagements', nombre_attendu:0,
+    confirmation:'SUPPRIMER LES ESSAIS' }));
+  c = await r.json();
+  verifier('relancer sur une table déjà propre ne casse rien',
+    r.status === 200 && c.supprimees === 0);
+  verifier('l’engagement réel est toujours là', BASE.engagements.length === 1);
+}
+
+
+serie('MODE TEST — ce qui reste à l’écart');
+{
+  // La question du brief : après un engagement de test et une dahira de
+  // test, les compteurs réels bougent-ils ? Rien ne le dira mieux qu'un
+  // relevé avant, une saisie d'essai, et le même relevé après.
+  reinitialiser();
+  process.env.DESTINATAIRES_TEST = 'essai@exemple.test';
+
+  BASE.engagements.push({
+    id:'e-reel', reference:'ZAWIYA-REEL-1', prenom:'Fatou', nom:'Sarr',
+    email:'fatou@vraie.test', montant_mensuel_declare:25, devise:'EUR',
+    periodicite:'mensuelle', duree_mois:24, total_previsionnel:600,
+    forfait:'bronze', statut:'Nouveau', zone:'Île-de-France',
+    est_test:false, recu_le:'2026-11-04T21:54:32Z',
+  });
+  BASE.dahiras.push({
+    id:'d-reel', reference:'DAHIRA-REEL-1', nom:'Dahira Nasrul Ilm',
+    ville:'Montreuil', zone:'Île-de-France', statut:'Publiée',
+    responsable_email:'resp@vraie.test', est_test:false,
+  });
+
+  // Les vues de la base excluent les essais : on reproduit ici ce qu'elles
+  // rendraient, pour mesurer l'effet d'une saisie d'essai sur le public.
+  const recalculerVues = () => {
+    const retenus = BASE.engagements.filter(e => !e.est_test
+      && !['Annulé','Doublon'].includes(e.statut));
+    BASE.v_stats_globales = [{
+      engagements_enregistres: retenus.length,
+      mensuel_declare_total: retenus.reduce((s,e) => s + Number(e.montant_mensuel_declare||0), 0),
+      previsionnel_horizon_24: retenus.reduce((s,e) => s + Number(e.total_previsionnel||0), 0),
+      previsionnel_toutes_durees: retenus.reduce((s,e) => s + Number(e.total_previsionnel||0), 0),
+      dernier_enregistrement: retenus[0] ? retenus[0].recu_le : null,
+    }];
+    BASE.v_stats_forfaits = []; BASE.v_stats_zones = [];
+    BASE.v_stats_departements = []; BASE.v_stats_durees = [];
+    BASE.v_dahiras_publiques = BASE.dahiras.filter(d => !d.est_test && d.statut === 'Publiée');
+    BASE.suivi_association = [{ id:1, objectif_euros:2000000, horizon_mois:24,
+      versements_recus_euros:null, collecte_demarree:false }];
+  };
+
+  recalculerVues();
+  const avant = await (await publiques()).json();
+
+  // Un engagement d'essai, et une dahira d'essai.
+  await engagement(requete(engagementValide({
+    prenom:'ESSAI', nom:'Machine', email:'essai@exemple.test',
+    forfait:'gold', est_test:true,
+  })));
+  await dahira(requete({
+    nom:'DAHIRA D’ESSAI', ville:'Ville d’essai', code_postal:'93100',
+    responsable_nom:'ESSAI', responsable_email:'essai@exemple.test',
+    zone:'Île-de-France', consentement_publication:true, est_test:true,
+    duree_saisie_ms:9000,
+  }, 'https://site.test/api/dahira'));
+
+  verifier('les deux essais sont bien en base',
+    BASE.engagements.filter(e => e.est_test).length === 1
+    && BASE.dahiras.filter(d => d.est_test).length === 1);
+
+  recalculerVues();
+  const apres = await (await publiques()).json();
+
+  verifier('le nombre d’engagements n’a pas bougé',
+    apres.engagements_enregistres === avant.engagements_enregistres,
+    `${avant.engagements_enregistres} puis ${apres.engagements_enregistres}`);
+  verifier('le montant mensuel déclaré n’a pas bougé',
+    apres.mensuel_declare_total === avant.mensuel_declare_total,
+    `${avant.mensuel_declare_total} puis ${apres.mensuel_declare_total}`);
+  verifier('le prévisionnel — donc la jauge et le puzzle — n’a pas bougé',
+    apres.previsionnel_horizon_24 === avant.previsionnel_horizon_24);
+  verifier('l’annuaire public ne contient pas la dahira d’essai',
+    !JSON.stringify(apres.dahiras || []).includes('ESSAI'));
+  verifier('l’API publique ne laisse filtrer aucune donnée d’essai',
+    !JSON.stringify(apres).includes('essai@exemple.test'));
+
+  /* --- aucun rappel ne peut partir vers un essai -------------------- */
+  const { executerRappels } = await import('../netlify/functions/lib/rappels.mjs');
+  BASE.parametres_rappels = [{ id:1, actifs:true, jour_du_mois:'dernier', heure_locale:18,
+    fuseau:'Europe/Paris', canal_email:true, mode_test:false, destinataires_test:[],
+    instructions_reglement:'—', contact_difficulte:'contact@exemple.test' }];
+  // engagements_a_rappeler() écarte les essais en base : la fonction SQL
+  // ne les rend jamais. On le reproduit en ne listant que les réels.
+  BASE.engagements_a_rappeler = BASE.engagements
+    .filter(e => !e.est_test)
+    .map(e => ({ engagement_id:e.id, reference:e.reference, prenom:e.prenom,
+      email:e.email, montant_mensuel_declare:e.montant_mensuel_declare,
+      jeton_prive:'jeton-' + e.id }));
+  APPELS.mails.length = 0;
+  const rr = await executerRappels(new Request('https://site.test/api/rappels-test?forcer=1'));
+  const rc = await rr.json();
+  verifier('le rappel n’examine que les engagements réels', rc.examines === 1);
+  verifier('aucun rappel n’est adressé à un essai',
+    !APPELS.mails.some(m => m.to[0].email === 'essai@exemple.test'));
+
+  delete process.env.DESTINATAIRES_TEST;
 }
 
 console.log(`${reussis} / ${total} contrôles réussis`);

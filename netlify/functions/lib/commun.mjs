@@ -169,6 +169,130 @@ export function destinatairesAssociation() {
     });
 }
 
+/* =====================================================================
+   MODE TEST — garde-fou des envois
+   =====================================================================
+   Une saisie d'essai ne doit atteindre personne d'autre que les adresses
+   que l'association a explicitement autorisées. Tout passe par ici :
+   aucune fonction ne décide seule de son destinataire en mode test.
+
+   La règle, annoncée sur la page et répétée dans chaque message :
+
+   - l'accusé part à l'adresse saisie, qui doit appartenir à la liste —
+     une autre adresse fait échouer la saisie, avec un message clair ;
+   - la notification au bureau est détournée vers la liste de test, au
+     lieu des adresses réelles de l'association ;
+   - la liste vide bloque tout envoi : aucune adresse de repli, jamais
+     celles du bureau ;
+   - l'objet est préfixé, et le rôle du message est nommé, de sorte que
+     deux rôles arrivant dans la même boîte restent distinguables.
+   ===================================================================== */
+
+export const PREFIXE_TEST = '[TEST ZAWIYA]';
+
+/** Les adresses de test autorisées, dans l'ordre de la variable. */
+export function destinatairesTest() {
+  const vues = new Set();
+  return String(process.env.DESTINATAIRES_TEST || '')
+    .split(/[,;\s]+/)
+    .map((a) => a.trim())
+    .filter((a) => {
+      if (!estEmail(a)) return false;
+      const cle = a.toLowerCase();
+      if (vues.has(cle)) return false;
+      vues.add(cle);
+      return true;
+    });
+}
+
+export function modeTestConfigure() {
+  return destinatairesTest().length > 0;
+}
+
+/**
+ * Faute à signaler sur le champ e-mail d'une saisie d'essai.
+ *
+ * La liste n'est jamais citée dans le message : la page est publique, et
+ * quiconque ajoute ?test=1 à l'adresse lirait sinon les adresses privées
+ * du bureau. Celui qui essaie connaît les siennes.
+ *
+ * @returns {string|null} le message à afficher, ou null si tout va bien
+ */
+export function fauteAdresseDeTest(estTest, adresse) {
+  if (!estTest || !adresse) return null;
+  const autorises = destinatairesTest();
+  // Liste vide : ce n'est pas la faute de qui saisit. Rien ne partira,
+  // et l'envoi le dira — inutile de refuser la saisie pour autant.
+  if (!autorises.length) return null;
+  if (!autorises.includes(String(adresse).toLowerCase())) {
+    return 'En mode test, seule une adresse de test autorisée est acceptée.';
+  }
+  return null;
+}
+
+/**
+ * Les destinataires réels d'un message, selon le mode.
+ *
+ * @param {boolean} estTest
+ * @param {string[]} voulus  destinataires hors mode test
+ * @param {'bureau'|'personne'} role
+ * @returns {{adresses: string[], motif: string|null}}
+ *   `motif` est renseigné quand la liste revient vide alors qu'un envoi
+ *   était attendu : il est journalisé tel quel, pour qu'un silence ne
+ *   reste jamais inexpliqué.
+ */
+export function destinatairesSelonMode(estTest, voulus, role) {
+  const demandes = (voulus || []).filter(Boolean);
+  if (!estTest) return { adresses: demandes, motif: null };
+
+  const autorises = destinatairesTest();
+  if (!autorises.length) {
+    return {
+      adresses: [],
+      motif: 'mode test : aucune adresse de test configurée sur le serveur',
+    };
+  }
+  // Le bureau ne reçoit rien d'un essai : son message est détourné.
+  if (role === 'bureau') return { adresses: autorises, motif: null };
+
+  // Pour une personne, l'adresse saisie — déjà vérifiée comme autorisée.
+  const retenues = demandes.filter((a) => autorises.includes(a.toLowerCase()));
+  return {
+    adresses: retenues,
+    motif: retenues.length ? null : 'mode test : destinataire hors de la liste autorisée',
+  };
+}
+
+/** `[TEST ZAWIYA] (bureau) Objet du message` */
+export function sujetSelonMode(estTest, role, sujet) {
+  if (!estTest) return sujet;
+  const nom = role === 'bureau' ? 'bureau' : 'participant';
+  return `${PREFIXE_TEST} (${nom}) ${sujet}`;
+}
+
+/** Encart rappelant, dans le message lui-même, que c'est un essai. */
+export function encartTest(estTest, role) {
+  if (!estTest) return '';
+  const nom = role === 'bureau'
+    ? "la notification que recevrait le bureau"
+    : "l'accusé que recevrait la personne";
+  return `<p style="background:#fdf1e3;border:2px dashed #b4641e;padding:10px 14px;margin-bottom:14px">
+    <strong style="color:#b4641e;text-transform:uppercase;letter-spacing:.06em">Message de test</strong><br>
+    Ceci est ${nom}. La saisie correspondante est marquée comme un essai :
+    elle ne compte ni dans les totaux publics, ni dans les fichiers de suivi,
+    et ne déclenchera aucun rappel.</p>`;
+}
+
+/** La même mention, en texte brut, en tête du message. */
+export function enteteTest(estTest, role) {
+  if (!estTest) return '';
+  const nom = role === 'bureau'
+    ? 'la notification que recevrait le bureau'
+    : "l'accusé que recevrait la personne";
+  return `*** MESSAGE DE TEST ***\nCeci est ${nom}. La saisie est marquée comme un essai :\n`
+    + `elle ne compte dans aucun total et ne déclenchera aucun rappel.\n\n`;
+}
+
 export function departementDepuisCP(cp) {
   const chiffres = String(cp || '').replace(/\D/g, '');
   if (chiffres.length < 2) return null;
