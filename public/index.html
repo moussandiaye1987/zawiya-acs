@@ -334,6 +334,31 @@ p{margin:0 0 1em}
 .bandeau-test b{display:block; color:#b4641e; letter-spacing:.06em; text-transform:uppercase;
   font-size:.78rem; margin-bottom:.25rem}
 .bandeau-test code{background:rgba(180,100,30,.15); padding:.08em .35em; border-radius:2px}
+/* Barre du mode test : fixée en bas plutôt qu'en haut, où elle se
+   battrait avec l'en-tête collant. Elle reste visible tout le temps du
+   parcours, et c'est d'elle qu'on sort du mode. */
+.barre-test{position:fixed; left:0; right:0; bottom:0; z-index:70;
+  display:flex; align-items:center; gap:.4rem 1rem; flex-wrap:wrap;
+  background:#2a1806; color:#fbead6; border-top:3px dashed #e08b36;
+  padding:.65rem 1rem; box-shadow:0 -4px 18px rgba(0,0,0,.22);
+  font-family:"Alegreya Sans",system-ui,sans-serif; font-size:.9rem; line-height:1.35}
+.barre-test[hidden]{display:none}
+.barre-test b{color:#f2a85c; text-transform:uppercase; letter-spacing:.08em;
+  font-size:.78rem; font-weight:700; white-space:nowrap}
+.barre-test .sortir{margin-left:auto; flex-shrink:0; background:transparent;
+  color:#fbead6; border:1px solid rgba(251,234,214,.55); border-radius:var(--rayon);
+  padding:.45rem .85rem; font:inherit; cursor:pointer; min-height:40px}
+.barre-test .sortir:hover{background:rgba(251,234,214,.12)}
+.barre-test .sortir:focus-visible{outline:2px solid #f2a85c; outline-offset:2px}
+@media (max-width:620px){
+  .barre-test{font-size:.84rem; padding:.55rem .8rem}
+  .barre-test .sortir{margin-left:0; width:100%}
+}
+/* Bouton de préremplissage : n'existe que pendant un essai. */
+.btn-exemple{background:transparent; color:#b4641e; border:1px dashed #b4641e;
+  border-radius:var(--rayon); padding:.55rem 1rem; font:inherit; cursor:pointer;
+  min-height:44px; margin-bottom:1rem}
+.btn-exemple:hover{background:rgba(180,100,30,.1)}
 .mention-paiement{border:1px solid var(--vert); background:color-mix(in srgb,var(--vert) 8%, transparent);
   border-radius:var(--rayon); padding:1rem 1.2rem; margin:1.5rem 0; font-size:.97rem}
 .mention-paiement b{display:block; font-weight:500; color:var(--encre); margin-bottom:.2rem}
@@ -742,6 +767,12 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
 <body>
 <a class="skip" href="#projet">Aller au contenu</a>
 
+<div class="barre-test" id="barreTest" hidden role="status">
+  <b>Mode test</b>
+  <span>Ces saisies ne comptent pas dans le projet et ne seront pas publiées.</span>
+  <button type="button" class="sortir" id="quitterTest">Quitter le mode test</button>
+</div>
+
 <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
   <defs><clipPath id="ogive" clipPathUnits="objectBoundingBox">
     <path d="M0,1 L0,0.40 C0.02,0.17 0.22,0.04 0.5,0 C0.78,0.04 0.98,0.17 1,0.40 L1,1 Z"/>
@@ -948,8 +979,9 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     <div class="bandeau-test" id="bandeauTest" hidden role="status">
       <b>Mode test</b>
       <span>Cet engagement sera marqué comme un essai : il ne comptera ni dans
-      les totaux publics, ni dans le fichier de suivi de l'association. Retirez
-      <code>?test=1</code> de l'adresse pour revenir au mode normal.</span>
+      les totaux publics, ni dans la jauge, ni dans le fichier de suivi de
+      l'association, et ne déclenchera aucun rappel. Pour revenir au mode
+      normal, utilisez « Quitter le mode test » en bas de l'écran.</span>
     </div>
 
     <div class="mention-paiement">
@@ -2192,6 +2224,43 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
 
 <script>
 /* =====================================================================
+   MODE TEST
+   =====================================================================
+   Un seul interrupteur pour toute la page : ?test=1 dans l'adresse.
+
+   Il est établi ici, avant tout le reste, pour deux raisons. La première
+   est que chaque formulaire relit l'adresse pour savoir s'il doit
+   marquer sa saisie comme un essai : l'adresse doit donc déjà porter le
+   paramètre. La seconde est que le mode doit survivre à une
+   actualisation et à un parcours dans la page — on le retient dans la
+   session de l'onglet, et on le réinscrit dans l'adresse.
+
+   Il s'éteint de deux façons : en fermant l'onglet, ou en cliquant
+   « Quitter le mode test ». Jamais à l'insu de qui l'a activé.
+   ===================================================================== */
+const MODE_TEST_ACTIF = (function etablirModeTest(){
+  const CLE = 'zawiya-mode-test';
+  let actif = false;
+  try {
+    const params = new URLSearchParams(location.search);
+    if(params.get('test') === '1'){
+      actif = true;
+      sessionStorage.setItem(CLE, '1');
+    } else if(sessionStorage.getItem(CLE) === '1'){
+      // Le paramètre a été perdu — un lien interne, un retour arrière.
+      // On le remet, sans ajouter d'entrée à l'historique.
+      actif = true;
+      params.set('test', '1');
+      history.replaceState(null, '', location.pathname + '?' + params + location.hash);
+    }
+  } catch(e){
+    // Navigation privée, stockage refusé : on se contente de l'adresse.
+    actif = new URLSearchParams(location.search).get('test') === '1';
+  }
+  return actif;
+})();
+
+/* =====================================================================
    CONFIGURATION DE RÉFÉRENCE
    Source unique : le puzzle, le tableau de l'équation et le simulateur
    lisent tous ces valeurs. Changer un chiffre ici les met tous à jour.
@@ -3396,6 +3465,10 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
       wazifa_horaire: document.getElementById('dWazifaHoraire').value,
       effectif: document.getElementById('dEffectif').value,
       consentement_publication: true,
+      // Le référencement entre dans le mode test comme les autres
+      // formulaires : la fiche part marquée comme un essai, et n'entre
+      // ni dans l'annuaire public, ni sur la carte.
+      est_test: MODE_TEST_ACTIF,
     };
 
     try {
@@ -3749,6 +3822,114 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
    navigation dépendait d'un volet sans rapport. Ce bloc est autonome et
    ouvre la cible ainsi que tous ses parents repliés.
    ===================================================================== */
+/* =====================================================================
+   MODE TEST — ce que l'on voit et ce que l'on peut faire
+   =====================================================================
+   Trois choses, et rien d'autre : une barre qui ne laisse aucun doute
+   sur l'état de la page, des boutons qui disent ce qu'ils vont faire, et
+   un préremplissage pour ne pas ressaisir dix champs à chaque essai.
+
+   L'adresse e-mail n'est jamais préremplie. Le serveur n'accepte qu'une
+   adresse de test autorisée, et cette liste n'est pas publiée sur la
+   page : la page est publique, et quiconque ajoute ?test=1 à l'adresse
+   lirait sinon les adresses privées du bureau.
+   ===================================================================== */
+(function interfaceModeTest(){
+  if(!MODE_TEST_ACTIF) return;
+
+  /* --- la barre ---------------------------------------------------- */
+  const barre = document.getElementById('barreTest');
+  if(barre){
+    barre.hidden = false;
+    const degager = () => {
+      const h = barre.offsetHeight;
+      // Le pied de page ne doit pas finir sous la barre, et le bouton
+      // d'aide flottant pas derrière elle.
+      document.body.style.paddingBottom = (h + 8) + 'px';
+      const aide = document.querySelector('.aide-flottant');
+      if(aide) aide.style.bottom = (h + 12) + 'px';
+    };
+    degager();
+    window.addEventListener('resize', degager);
+    const quitter = document.getElementById('quitterTest');
+    if(quitter) quitter.addEventListener('click', () => {
+      try { sessionStorage.removeItem('zawiya-mode-test'); } catch(e){}
+      const params = new URLSearchParams(location.search);
+      params.delete('test');
+      const q = params.toString();
+      location.href = location.pathname + (q ? '?' + q : '') + location.hash;
+    });
+  }
+
+  /* --- les bandeaux déjà présents dans les sections ----------------- */
+  document.querySelectorAll('.bandeau-test').forEach(b => { b.hidden = false; });
+
+  /* --- les intitulés des boutons ------------------------------------ */
+  const renommer = (id, texte) => {
+    const b = document.getElementById(id);
+    if(b) b.textContent = texte;
+  };
+  renommer('btnEngagement', 'Enregistrer un engagement de test');
+  renommer('btnDahira', 'Enregistrer une dahira de test');
+  renommer('btnPartenariat', 'Envoyer une proposition de test');
+  renommer('btnContact', 'Envoyer un message de test');
+
+  /* --- préremplissage ------------------------------------------------
+     Des valeurs manifestement fictives : un relecteur du fichier doit
+     reconnaître un essai à l'œil nu, sans avoir à vérifier une colonne.
+     ------------------------------------------------------------------ */
+  const EXEMPLES = {
+    formEngagement: {
+      prenom:'ESSAI', nom:'Ne pas traiter', telephone:'0600000000',
+      codePostal:'78300', dahira:'Dahira d’essai',
+      message:'Saisie de test — à ignorer.',
+    },
+    formDahira: {
+      dNom:'DAHIRA D’ESSAI — ne pas publier', dGuide:'Guide d’essai',
+      dVille:'Ville d’essai', dCp:'78300', dLieu:'Adresse d’essai',
+      dRespNom:'ESSAI Ne pas traiter', dRespTel:'0600000000',
+      dEffectif:'12',
+    },
+    formPartenariat: {
+      pOrganisme:'ORGANISME D’ESSAI', pPrenom:'ESSAI', pNom:'Ne pas traiter',
+      pFonction:'Fonction d’essai', pTelephone:'0600000000', pPays:'France',
+      pMessage:'Proposition de test — à ignorer.',
+    },
+    formContact: {
+      cPrenom:'ESSAI', cNom:'Ne pas traiter', cTel:'0600000000',
+      cMessage:'Message de test — à ignorer.',
+    },
+  };
+
+  const remplir = (valeurs) => {
+    for(const [id, valeur] of Object.entries(valeurs)){
+      const champ = document.getElementById(id);
+      if(!champ) continue;
+      champ.value = valeur;
+      // Les écouteurs de saisie recalculent compteurs et blocs
+      // conditionnels : sans l'événement, l'écran mentirait.
+      champ.dispatchEvent(new Event('input', { bubbles:true }));
+      champ.dispatchEvent(new Event('change', { bubbles:true }));
+    }
+  };
+
+  for(const [idForm, valeurs] of Object.entries(EXEMPLES)){
+    const form = document.getElementById(idForm);
+    if(!form) continue;
+    const bouton = document.createElement('button');
+    bouton.type = 'button';
+    bouton.className = 'btn-exemple';
+    bouton.textContent = 'Préremplir un exemple';
+    bouton.addEventListener('click', () => {
+      remplir(valeurs);
+      bouton.textContent = 'Exemple inséré — indiquez votre adresse de test';
+      const premier = form.querySelector('input[type="email"]');
+      if(premier) premier.focus();
+    });
+    form.insertBefore(bouton, form.firstChild);
+  }
+})();
+
 (function ouvrirCibleRepliee(){
   const ouvrir = () => {
     const id = decodeURIComponent(location.hash.slice(1));

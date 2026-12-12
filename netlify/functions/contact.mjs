@@ -3,6 +3,7 @@ import { envoyer, gabarit, echapper } from './lib/mail.mjs';
 import {
   json, erreur, corpsJSON, nettoyer, estEmail, empreinteIP, suspectRobot,
   fabriquerReference, destinatairesAssociation, OBJETS_CONTACT,
+  fauteAdresseDeTest, destinatairesSelonMode, sujetSelonMode, encartTest, enteteTest,
 } from './lib/commun.mjs';
 
 /**
@@ -64,6 +65,12 @@ export default async (req) => {
   if (!estEmail(champs.email)) {
     fautes.email = 'Indiquez un e-mail valide, pour que nous puissions vous répondre.';
   }
+  // Mode test : l'adresse saisie devient l'adresse de réponse du message.
+  // Elle doit donc appartenir à la liste autorisée — sans quoi un clic
+  // sur « Répondre » écrirait à quelqu'un qui n'a rien demandé.
+  const estTest = d.est_test === true;
+  const fauteTest = fauteAdresseDeTest(estTest, champs.email);
+  if (!fautes.email && fauteTest) fautes.email = fauteTest;
   // Le téléphone est facultatif : la réponse part par e-mail. S'il est
   // donné, on vérifie seulement qu'il ressemble à un numéro.
   if (champs.telephone && !/^[+()\d\s.-]{6,40}$/.test(champs.telephone)) {
@@ -98,7 +105,7 @@ export default async (req) => {
   const ligne = {
     reference: fabriquerReference('CONTACT'),
     ...champs,
-    est_test: d.est_test === true,
+    est_test: estTest,
     ip_hash,
   };
 
@@ -123,7 +130,19 @@ export default async (req) => {
 
   // Aucune confirmation si rien n'est parti : le visiteur doit pouvoir
   // réessayer plutôt que de croire son message arrivé.
+  //
+  // En mode test, l'absence d'envoi n'est pas une panne : c'est le
+  // garde-fou qui fonctionne, faute d'adresse de test configurée. Dire
+  // « réessayez » serait trompeur — on dit ce qui s'est passé.
   if (!resultats.some((r) => r.envoye)) {
+    if (estTest) {
+      return json({
+        ok: true,
+        reference: enregistrement.reference,
+        avertissement: "Message d'essai enregistré, mais aucun e-mail n'est parti : "
+          + "aucune adresse de test n'est configurée sur le serveur.",
+      });
+    }
     return erreur(
       "Votre message n'a pas pu être transmis. Réessayez dans un instant, "
       + "ou écrivez-nous directement à l'adresse indiquée plus bas.",
@@ -141,9 +160,13 @@ export default async (req) => {
    de recevoir. Le message est bâti une seule fois.
    --------------------------------------------------------------------- */
 async function notifier(m) {
-  const destinataires = destinatairesAssociation();
+  // En mode test, le message est détourné vers les adresses de test ;
+  // la liste vide bloque tout envoi.
+  const resolution = destinatairesSelonMode(
+    m.est_test === true, destinatairesAssociation(), 'bureau');
+  const destinataires = resolution.adresses;
   if (!destinataires.length) {
-    console.error('contact:aucun destinataire configuré');
+    console.error('contact:aucun destinataire', resolution.motif || 'non configuré');
     return [];
   }
 
@@ -168,6 +191,7 @@ function composer(m) {
   }).format(new Date(m.recu_le || Date.now()));
 
   const corps = `
+    ${encartTest(m.est_test === true, 'bureau')}
     <p><strong>Message reçu depuis la rubrique « Nous contacter ».</strong></p>
     <table cellpadding="4" style="font-size:14px;border-collapse:collapse">
       <tr><td style="color:#6b7d71">Référence</td><td><strong>${echapper(m.reference)}</strong></td></tr>
@@ -184,7 +208,8 @@ function composer(m) {
     </p>`;
 
   const texte = [
-    'Message reçu depuis la rubrique « Nous contacter ».',
+    enteteTest(m.est_test === true, 'bureau')
+      + 'Message reçu depuis la rubrique « Nous contacter ».',
     '',
     `Référence : ${m.reference}`,
     `Nom : ${m.prenom} ${m.nom}`,
@@ -200,7 +225,8 @@ function composer(m) {
   ].join('\n');
 
   return {
-    sujet: `Contact — ${m.objet} — ${m.prenom} ${m.nom}`,
+    sujet: sujetSelonMode(m.est_test === true, 'bureau',
+      `Contact — ${m.objet} — ${m.prenom} ${m.nom}`),
     texte,
     html: gabarit('Nouveau message', corps),
     // L'expéditeur reste l'adresse autorisée ; seule la réponse va au visiteur.

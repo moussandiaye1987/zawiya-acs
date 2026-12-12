@@ -7,6 +7,7 @@ import {
   VERSION_CONSENTEMENT, MENTION_SANS_PAIEMENT, MENTION_VIREMENT_PERMANENT,
   FORFAITS, ZONES, DUREES, DEVISES,
   destinatairesAssociation,
+  fauteAdresseDeTest, destinatairesSelonMode, sujetSelonMode, encartTest, enteteTest,
 } from './lib/commun.mjs';
 
 export const config = { path: '/api/engagement' };
@@ -55,6 +56,11 @@ export default async (req, context) => {
   if (champs.email && !estEmail(champs.email)) {
     fautes.email = "Cette adresse e-mail ne semble pas valide.";
   }
+  // Mode test : l'adresse doit appartenir à la liste autorisée, faute de
+  // quoi un essai écrirait à quelqu'un qui n'a rien demandé.
+  const estTest = d.est_test === true;
+  const fauteTest = fauteAdresseDeTest(estTest, champs.email);
+  if (!fautes.email && fauteTest) fautes.email = fauteTest;
   if (champs.telephone && champs.telephone.replace(/\D/g, '').length < 8) {
     fautes.telephone = 'Ce numéro semble incomplet.';
   }
@@ -134,7 +140,7 @@ export default async (req, context) => {
     // Déclaré par la personne, jamais déduit : le bureau en a besoin pour
     // distinguer un versement déjà en cours d'une contribution nouvelle.
     deja_cotisant: d.deja_cotisant === true,
-    est_test: d.est_test === true,
+    est_test: estTest,
     ip_hash,
   };
 
@@ -175,7 +181,12 @@ export default async (req, context) => {
 
 async function notifier(e, context) {
   const base = process.env.URL || context?.site?.url || '';
-  const destAssoc = destinatairesAssociation();
+  const estTest = e.est_test === true;
+  // En mode test, le bureau ne reçoit rien : son message est détourné
+  // vers les adresses de test. Liste vide, personne ne reçoit — et le
+  // motif est journalisé, pour qu'un silence ne reste pas inexpliqué.
+  const bureau = destinatairesSelonMode(estTest, destinatairesAssociation(), 'bureau');
+  const destAssoc = bureau.adresses;
   const taches = [];
 
   // Le message du bureau — notification, récapitulatif et CSV — est
@@ -192,9 +203,18 @@ async function notifier(e, context) {
       taches.push(journaliser(e, adresse, 'engagement_association',
         envoyer({ ...message, destinataire: adresse })));
     }
+  } else if (bureau.motif) {
+    taches.push(journaliser(e, '(aucun)', 'engagement_association',
+      Promise.resolve({ envoye: false, motif: bureau.motif })));
   }
-  if (e.email) {
-    taches.push(journaliser(e, e.email, 'engagement_participant', mailParticipant(e, base)));
+
+  const personne = destinatairesSelonMode(estTest, [e.email], 'personne');
+  if (personne.adresses.length) {
+    taches.push(journaliser(e, personne.adresses[0], 'engagement_participant',
+      mailParticipant({ ...e, email: personne.adresses[0] }, base)));
+  } else if (e.email && personne.motif) {
+    taches.push(journaliser(e, '(aucun)', 'engagement_participant',
+      Promise.resolve({ envoye: false, motif: personne.motif })));
   }
   await Promise.allSettled(taches);
 }
@@ -207,12 +227,23 @@ async function notifier(e, context) {
    --------------------------------------------------------------------- */
 async function composerMailAssociation(e) {
   const dev = e.devise || 'EUR';
+  const estTest = e.est_test === true;
 
   // Récapitulatif et export : tous les engagements retenus, tests exclus.
+  //
+  // En mode test, la source change du tout au tout : on ne lit QUE les
+  // lignes d'essai. Un message de test ne doit jamais emporter la liste
+  // des vrais participants — ce serait une fuite de données
+  // personnelles vers une boîte d'essai. Les colonnes sont celles de
+  // v_export_suivi ; seuls le filtre des essais et celui des statuts
+  // sont repris ici, puisque la vue, elle, exclut les essais par nature.
   let lignes = [];
   let lectureEnEchec = false;
   try {
-    lignes = await lire('v_export_suivi', 'select=*');
+    lignes = estTest
+      ? await lire('engagements',
+          'select=*&est_test=is.true&statut=not.in.("Annulé","Doublon")&order=recu_le.desc')
+      : await lire('v_export_suivi', 'select=*');
   } catch (err) {
     console.error('mailAssociation:lecture', err.message);
     lectureEnEchec = true;
@@ -245,8 +276,10 @@ async function composerMailAssociation(e) {
   const recapitulatif = lectureEnEchec
     ? `<p style="color:#B4342A">Le récapitulatif n'a pas pu être calculé : la base n'a pas répondu. Le nouvel engagement ci-dessus est bien enregistré.</p>`
     : `
-    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:17px;margin:22px 0 4px">Tous les engagements enregistrés</h2>
-    <p style="font-size:13px;color:#6b7d71;margin:0 0 10px">Arrêté au ${horodatage}. Les engagements de test, annulés et en doublon sont exclus.</p>
+    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:17px;margin:22px 0 4px">${estTest ? 'Les engagements de test' : 'Tous les engagements enregistrés'}</h2>
+    <p style="font-size:13px;color:#6b7d71;margin:0 0 10px">Arrêté au ${horodatage}. ${estTest
+      ? "Ce récapitulatif ne porte que sur les essais : aucun engagement réel n'y figure."
+      : 'Les engagements de test, annulés et en doublon sont exclus.'}</p>
     ${totaux.length === 0 ? '<p style="font-size:14px">Aucun engagement enregistré à ce jour.</p>' : totaux.map((t) => `
       <table cellpadding="5" style="font-size:14px;border-collapse:collapse;border:1px solid #d9d2c4;margin-bottom:10px">
         <tr style="background:#EFE8DC">
@@ -260,11 +293,12 @@ async function composerMailAssociation(e) {
     ${totaux.length > 1 ? '<p style="font-size:13px;color:#6b7d71">Les devises sont présentées séparément et ne sont jamais additionnées.</p>' : ''}`;
 
   const pieceJointe = lectureEnEchec ? [] : [{
-    nom: nomFichierCSV(maintenant),
+    nom: nomFichierCSV(maintenant, estTest),
     base64: Buffer.from(fabriquerCSV(lignes), 'utf8').toString('base64'),
   }];
 
   const corps = `
+    ${encartTest(estTest, 'bureau')}
     <p><strong>Nouvel engagement enregistré.</strong> Aucun paiement n'a été effectué.</p>
     ${nouvelEngagement}
     ${recapitulatif}
@@ -273,7 +307,7 @@ async function composerMailAssociation(e) {
       : ''}`;
 
   const texte = [
-    "Nouvel engagement enregistré. Aucun paiement effectué.",
+    enteteTest(estTest, 'bureau') + "Nouvel engagement enregistré. Aucun paiement effectué.",
     '',
     `Référence : ${e.reference}`,
     `${e.prenom} ${e.nom}`,
@@ -298,7 +332,8 @@ async function composerMailAssociation(e) {
 
   // Le message, prêt à partir — le destinataire est ajouté à l'envoi.
   return {
-    sujet: `Engagement ${e.reference} — ${e.prenom} ${e.nom} — ${montant(e.montant_mensuel_declare, dev)}/mois`,
+    sujet: sujetSelonMode(estTest, 'bureau',
+      `Engagement ${e.reference} — ${e.prenom} ${e.nom} — ${montant(e.montant_mensuel_declare, dev)}/mois`),
     texte,
     html: gabarit('Nouvel engagement enregistré', corps),
     pieces: pieceJointe,
@@ -320,7 +355,9 @@ function mailParticipant(e, base) {
     ? `${base}/api/participant?r=${encodeURIComponent(e.reference)}&t=${signer(e.jeton_prive)}&a=suspendre-rappels`
     : null;
 
+  const estTest = e.est_test === true;
   const corps = `
+    ${encartTest(estTest, 'personne')}
     <p>Bonjour ${echapper(e.prenom)},</p>
     <p>Nous avons bien enregistré votre engagement de contribution au projet de Zawiya Cheikh Ibrahim Niasse. Merci.</p>
     <table cellpadding="4" style="font-size:14px">
@@ -340,8 +377,9 @@ function mailParticipant(e, base) {
 
   return envoyer({
     destinataire: e.email,
-    sujet: `Votre engagement est enregistré — ${e.reference}`,
-    texte: `Bonjour ${e.prenom},\n\nVotre engagement de contribution est enregistré.\n` +
+    sujet: sujetSelonMode(estTest, 'personne', `Votre engagement est enregistré — ${e.reference}`),
+    texte: enteteTest(estTest, 'personne') +
+      `Bonjour ${e.prenom},\n\nVotre engagement de contribution est enregistré.\n` +
       `Référence : ${e.reference}\n` +
       `Montant déclaré : ${montant(e.montant_mensuel_declare, dev)} par mois\n` +
       `Durée : ${e.duree_mois} mois\n` +
