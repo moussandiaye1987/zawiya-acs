@@ -40,6 +40,7 @@ function reinitialiser(){
   BASE.synchronisation_helloasso.push({ id: 1, statut: 'jamais' });
   APPELS.mails.length = 0; APPELS.rpc.length = 0; APPELS.echecMail = false; APPELS.echecPour = null;
   APPELS.geocodages.length = 0; APPELS.geocodageEnPanne = false; APPELS.soumissionsRecentes = 0;
+  APPELS.lectureDahirasEnPanne = false; APPELS.lecturesDahiras = 0;
   APPELS.brevoConsultations.length = 0; APPELS.bloquees = []; APPELS.evenements = {};
 }
 
@@ -138,6 +139,17 @@ globalThis.fetch = async (url, options = {}) => {
     const table = segments;
     if(table === 'v_export_suivi'){
       return repJSON((BASE.engagements || []).filter(e => !e.est_test));
+    }
+    if(table === 'v_export_dahiras'){
+      if(APPELS.lectureDahirasEnPanne) return repJSON({ message:'base injoignable' }, 500);
+      // La vue, en base, ne filtre PAS les essais : c'est à l'appelant de
+      // le demander. Le banc refuse donc une lecture qui ne le demande
+      // pas, pour qu'un oubli se voie ici et non dans un fichier joint.
+      if(u.searchParams.get('est_test') !== 'is.false'){
+        return repJSON({ message:'exclusion des essais non demandée' }, 400);
+      }
+      APPELS.lecturesDahiras = (APPELS.lecturesDahiras || 0) + 1;
+      return repJSON((BASE.dahiras || []).filter(d => !d.est_test));
     }
     const lignes = BASE[table] || (BASE[table] = []);
 
@@ -454,6 +466,154 @@ serie('DAHIRA');
   r = await dahira(requete({ ...fiche, cle_idempotence:'d-2' }, 'https://site.test/api/dahira'));
   verifier('une fiche en double n’est pas recréée silencieusement',
     BASE.dahiras.length === avant || r.status === 409);
+}
+
+serie('DAHIRA — récapitulatif de l’annuaire et fichier joint');
+{
+  const nouvelleFiche = (n) => ({
+    nom:`Dahira ${n}`, ville:`Ville ${n}`, code_postal:'93100',
+    responsable_nom:`Responsable ${n}`, responsable_email:`r${n}@exemple.test`,
+    consentement_publication:true, zone:'Île-de-France', duree_saisie_ms:9000,
+  });
+  const poster = (corps) => requete(corps, 'https://site.test/api/dahira');
+  const pourBureau = () => APPELS.mails.filter(m => /valider/.test(m.subject));
+  const nomFichier = /^dahiras-zawiya-\d{4}-\d{2}-\d{2}\.csv$/;
+
+  /* --- un envoi par destinataire, et une trace par envoi ----------- */
+  reinitialiser();
+  await dahira(poster(nouvelleFiche('A')));
+  const bureau = pourBureau();
+  verifier('le bureau reçoit un message par destinataire', bureau.length === 2);
+  verifier('les deux adresses du bureau sont servies',
+    bureau.map(m => m.to[0].email).sort().join(',') === 'bureau@exemple.test,second@exemple.test');
+  verifier('chaque destinataire laisse sa propre ligne au journal',
+    BASE.journal_notifications.filter(j => j.modele === 'dahira_association').length === 2);
+  verifier('la référence du fournisseur est conservée',
+    BASE.journal_notifications
+      .filter(j => j.modele === 'dahira_association')
+      .every(j => typeof j.reference_fournisseur === 'string' && j.reference_fournisseur));
+  verifier('chaque message ne porte qu’une seule adresse',
+    bureau.every(m => m.to.length === 1));
+
+  /* --- le fichier joint -------------------------------------------- */
+  verifier('un fichier est joint au message du bureau',
+    bureau.every(m => Array.isArray(m.attachment) && m.attachment.length === 1));
+  verifier('le fichier est nommé pour les dahiras',
+    bureau.every(m => nomFichier.test(m.attachment[0].name)), bureau[0].attachment[0].name);
+  verifier('les deux destinataires reçoivent le même fichier',
+    bureau[0].attachment[0].content === bureau[1].attachment[0].content);
+
+  const csv = Buffer.from(bureau[0].attachment[0].content, 'base64').toString('utf8');
+  verifier('le fichier commence par le BOM attendu d’Excel', csv.charCodeAt(0) === 0xFEFF);
+  verifier('les lignes se terminent en CRLF', csv.includes('\r\n'));
+  verifier('les colonnes sont séparées par des points-virgules',
+    csv.split('\r\n')[0].split(';').length === 22);
+  verifier('aucune colonne de montant dans l’export des dahiras',
+    !/montant|devise|forfait|prévisionnel/i.test(csv.split('\r\n')[0]));
+  verifier('l’intitulé dit que l’effectif est déclaré',
+    csv.includes('"Disciples déclarés"'));
+  verifier('la fiche nouvelle figure dans le fichier', csv.includes('Dahira A'));
+
+  /* --- l'accusé au responsable ne porte aucun fichier -------------- */
+  const sien = APPELS.mails.filter(m => m.to[0].email === 'rA@exemple.test');
+  verifier('le responsable reçoit un accusé',
+    sien.length === 1 && /validation de l'association/.test(sien[0].textContent));
+  verifier('l’accusé au responsable ne contient aucun fichier',
+    sien.every(m => !m.attachment || m.attachment.length === 0));
+  verifier('l’accusé au responsable ne contient aucune autre fiche',
+    !sien[0].textContent.includes('annuaire des Dahiras'));
+
+  /* --- les essais sont exclus du récapitulatif et du fichier ------- */
+  reinitialiser();
+  BASE.dahiras.push({
+    id:'d-essai', reference:'TESTD-2026-AAAAAA', nom:'Dahira d’essai',
+    ville:'Montreuil', code_postal:'93100', zone:'Île-de-France',
+    statut:'Publiée', responsable_nom:'X', responsable_email:'x@exemple.test',
+    effectif:999, est_test:true,
+  });
+  await dahira(poster(nouvelleFiche('B')));
+  const csvB = Buffer.from(pourBureau()[0].attachment[0].content, 'base64').toString('utf8');
+  verifier('une fiche de test ne figure pas dans le fichier', !csvB.includes('essai'));
+  verifier('un effectif de test n’entre pas dans le récapitulatif',
+    !pourBureau()[0].textContent.includes('999'));
+  verifier('la lecture demande explicitement l’exclusion des essais',
+    APPELS.lecturesDahiras === 1);
+
+  /* --- annuaire vide : rien de joint, et pas de « 0 fiche » -------- */
+  reinitialiser();
+  BASE.dahiras.push({ id:'d-t', reference:'TESTD-2026-BBBBBB', nom:'Essai',
+    ville:'Nulle', code_postal:'93100', statut:'Publiée', est_test:true });
+  // La fiche déposée est elle-même un essai : l'annuaire retenu reste vide.
+  await dahira(poster({ ...nouvelleFiche('C'), est_test:true }));
+  const vide = pourBureau()[0];
+  verifier('aucun fichier n’est joint quand l’annuaire retenu est vide',
+    !vide.attachment || vide.attachment.length === 0);
+  verifier('le message dit « aucune fiche » plutôt que « 0 fiche »',
+    /Aucune fiche enregistrée/.test(vide.textContent) && !/0 fiche/.test(vide.textContent));
+
+  /* --- lecture en panne : jamais un faux zéro ---------------------- */
+  reinitialiser();
+  APPELS.lectureDahirasEnPanne = true;
+  const r2 = await dahira(poster(nouvelleFiche('D')));
+  verifier('la fiche reste enregistrée malgré la panne de lecture',
+    r2.status === 200 && BASE.dahiras.length === 1);
+  const panne = pourBureau()[0];
+  verifier('le bureau est prévenu malgré la panne', Boolean(panne));
+  verifier('aucun fichier n’est joint quand la base ne répond pas',
+    !panne.attachment || panne.attachment.length === 0);
+  verifier('la panne est dite, et non remplacée par un zéro',
+    /Récapitulatif indisponible/.test(panne.textContent)
+    && /n’est pas un annuaire vide|n'est pas un annuaire vide/.test(panne.textContent));
+  verifier('la fiche reçue reste lisible dans le message malgré la panne',
+    panne.textContent.includes('Dahira D'));
+  APPELS.lectureDahirasEnPanne = false;
+
+  /* --- le récapitulatif compte par statut et par zone -------------- */
+  reinitialiser();
+  BASE.dahiras.push(
+    { id:'d1', reference:'D-1', nom:'Un',   ville:'A', statut:'Publiée',    zone:'Île-de-France', effectif:48, est_test:false },
+    { id:'d2', reference:'D-2', nom:'Deux', ville:'B', statut:'En attente', zone:'Autre région',  effectif:null, est_test:false },
+    { id:'d3', reference:'D-3', nom:'Trois',ville:'C', statut:'En attente', zone:'Hors de France',effectif:120, est_test:false },
+  );
+  const { totauxDahiras } = await import('../netlify/functions/lib/csv.mjs');
+  const t = totauxDahiras(BASE.dahiras);
+  verifier('le total compte toutes les fiches retenues', t.nombre === 3);
+  verifier('les statuts sont comptés séparément',
+    t.parStatut.find(x => x.libelle === 'En attente').nombre === 2
+    && t.parStatut.find(x => x.libelle === 'Publiée').nombre === 1);
+  verifier('les zones sont comptées séparément', t.parZone.length === 3);
+  verifier('une zone absente est nommée, non laissée vide',
+    totauxDahiras([{ statut:'Publiée' }]).parZone[0].libelle === 'zone non précisée');
+  verifier('l’effectif déclaré ne somme que les fiches renseignées',
+    t.effectifDeclare.somme === 168 && t.effectifDeclare.renseignees === 2);
+  verifier('un effectif nul ou absent ne compte pas comme renseigné',
+    totauxDahiras([{ effectif:0 }, { effectif:null }]).effectifDeclare.renseignees === 0);
+  verifier('le nombre de fiches renseignées est dit à côté de la somme',
+    (await (async () => {
+      reinitialiser();
+      BASE.dahiras.push(
+        { id:'d1', reference:'D-1', nom:'Un', ville:'A', statut:'Publiée', zone:'Île-de-France', effectif:48, est_test:false },
+        { id:'d2', reference:'D-2', nom:'Deux', ville:'B', statut:'Publiée', zone:'Île-de-France', effectif:null, est_test:false },
+      );
+      await dahira(poster(nouvelleFiche('E')));
+      return /sur \d+ fiche/.test(pourBureau()[0].textContent);
+    })()));
+
+  /* --- l'effectif n'est jamais présenté comme une adhésion -------- */
+  reinitialiser();
+  BASE.dahiras.push({ id:'d1', reference:'D-1', nom:'Un', ville:'A',
+    statut:'Publiée', zone:'Île-de-France', effectif:48, est_test:false });
+  await dahira(poster(nouvelleFiche('F')));
+  const m = pourBureau()[0];
+  verifier('le caractère déclaratif de l’effectif est écrit',
+    /déclarat|déclaré par les Dahiras/i.test(m.textContent));
+  verifier('aucun lien n’est suggéré avec les engagements',
+    /sans lien avec les engagements|ne correspond ni à des adhésions/.test(m.textContent));
+  verifier('aucun montant ne figure dans le message au bureau',
+    !/€|FCFA|prévisionnel/.test(m.textContent));
+  verifier('le référencement n’engage aucune contribution, et le dit au responsable',
+    APPELS.mails.some(m2 => m2.to[0].email === 'rF@exemple.test'
+      && /Aucun paiement/.test(m2.textContent)));
 }
 
 serie('DONNÉES PUBLIQUES — confidentialité');

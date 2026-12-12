@@ -1,6 +1,7 @@
-import { inserer, insererIdempotent, rpc, baseConfiguree, ErreurBase } from './lib/db.mjs';
+import { inserer, insererIdempotent, lire, rpc, baseConfiguree, ErreurBase } from './lib/db.mjs';
 import { envoyer, gabarit, echapper } from './lib/mail.mjs';
 import { geocoder } from './lib/geocodage.mjs';
+import { fabriquerCSVDahiras, nomFichierCSVDahiras, totauxDahiras } from './lib/csv.mjs';
 import {
   json, erreur, corpsJSON, nettoyer, estEmail, empreinteIP, suspectRobot,
   departementDepuisCP, fabriquerReference, VERSION_CONSENTEMENT, ZONES,
@@ -131,27 +132,17 @@ async function notifier(f) {
   const destAssoc = destinatairesAssociation();
   const taches = [];
 
+  // Comme pour les engagements : le message est bâti une seule fois, puis
+  // adressé séparément à chaque destinataire. Chacun laisse sa propre
+  // ligne dans le journal, avec la référence rendue par le fournisseur,
+  // de sorte qu'une adresse en échec n'empêche pas les autres de recevoir
+  // et que l'on sache laquelle a échoué.
   if (destAssoc.length) {
-    const corps = `
-      <p><strong>Nouvelle demande de référencement.</strong> La fiche est en attente et n'apparaît pas encore sur le site.</p>
-      <table cellpadding="4" style="font-size:14px">
-        <tr><td style="color:#6b7d71">Référence</td><td><strong>${echapper(f.reference)}</strong></td></tr>
-        <tr><td style="color:#6b7d71">Dahira</td><td>${echapper(f.nom)}</td></tr>
-        <tr><td style="color:#6b7d71">Guide</td><td>${echapper(f.guide || '—')}</td></tr>
-        <tr><td style="color:#6b7d71">Lieu</td><td>${echapper(f.ville)} (${echapper(f.code_postal)}) · ${echapper(f.zone || 'zone non précisée')}</td></tr>
-        <tr><td style="color:#6b7d71">Responsable</td><td>${echapper(f.responsable_nom)} — ${echapper(f.responsable_email)} ${echapper(f.responsable_telephone || '')}</td></tr>
-        <tr><td style="color:#6b7d71">Téléphone public</td><td>${f.contact_public_autorise ? echapper(f.contact_public_telephone || '—') : 'non autorisé à l’affichage'}</td></tr>
-        <tr><td style="color:#6b7d71">Khadara du vendredi</td><td>${f.khadara_vendredi ? 'oui' : 'non'} ${echapper(f.khadara_horaire || '')}</td></tr>
-        <tr><td style="color:#6b7d71">Wazifa quotidienne</td><td>${f.wazifa_quotidienne ? 'oui' : 'non'} ${echapper(f.wazifa_horaire || '')}</td></tr>
-        <tr><td style="color:#6b7d71">Disciples affiliés</td><td>${f.effectif ?? '—'}</td></tr>
-      </table>
-      <p>Pour publier : passer le statut de « En attente » à « Publiée » dans la table <code>dahiras</code>, depuis votre tableau de bord Supabase.</p>`;
-    taches.push(journaliser(f, destAssoc.join(', '), 'dahira_association', envoyer({
-      destinataire: destAssoc,
-      sujet: `Dahira à valider — ${f.nom} (${f.ville})`,
-      texte: `Nouvelle demande de référencement en attente de validation.\nRéférence : ${f.reference}\n${f.nom} — ${f.ville} ${f.code_postal}\nResponsable : ${f.responsable_nom} ${f.responsable_email}`,
-      html: gabarit('Dahira à valider', corps),
-    })));
+    const message = await composerMailAssociation(f);
+    for (const adresse of destAssoc) {
+      taches.push(journaliser(f, adresse, 'dahira_association',
+        envoyer({ ...message, destinataire: adresse })));
+    }
   }
 
   if (f.responsable_email) {
@@ -175,6 +166,124 @@ async function notifier(f) {
   await Promise.allSettled(taches);
 }
 
+/* ---------------------------------------------------------------------
+   E-MAIL À L'ASSOCIATION
+   La fiche nouvelle, le récapitulatif de l'annuaire à l'instant de
+   l'envoi, et le fichier CSV en pièce jointe. Aucun montant n'y figure :
+   un référencement n'est pas une contribution.
+   --------------------------------------------------------------------- */
+async function composerMailAssociation(f) {
+  // Récapitulatif et export : toutes les fiches, les essais exclus.
+  let lignes = [];
+  let lectureEnEchec = false;
+  try {
+    lignes = await lire('v_export_dahiras', 'select=*&est_test=is.false');
+  } catch (err) {
+    console.error('mailDahiraAssociation:lecture', err.message);
+    lectureEnEchec = true;
+  }
+
+  const t = totauxDahiras(lignes);
+  const maintenant = new Date();
+  const horodatage = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short',
+  }).format(maintenant);
+
+  const laFiche = `
+    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:17px;margin:0 0 10px">La fiche reçue</h2>
+    <table cellpadding="4" style="font-size:14px;border-collapse:collapse">
+      <tr><td style="color:#6b7d71">Référence</td><td><strong>${echapper(f.reference)}</strong></td></tr>
+      <tr><td style="color:#6b7d71">Dahira</td><td>${echapper(f.nom)}</td></tr>
+      <tr><td style="color:#6b7d71">Guide</td><td>${echapper(f.guide || '—')}</td></tr>
+      <tr><td style="color:#6b7d71">Lieu</td><td>${echapper(f.ville)} (${echapper(f.code_postal)}) · ${echapper(f.zone || 'zone non précisée')}</td></tr>
+      <tr><td style="color:#6b7d71">Lieu des activités</td><td>${echapper(f.lieu_activites || 'non précisé')}</td></tr>
+      <tr><td style="color:#6b7d71">Responsable</td><td>${echapper(f.responsable_nom)} — ${echapper(f.responsable_email)} ${echapper(f.responsable_telephone || '')}</td></tr>
+      <tr><td style="color:#6b7d71">Téléphone public</td><td>${f.contact_public_autorise ? echapper(f.contact_public_telephone || '—') : 'non autorisé à l’affichage'}</td></tr>
+      <tr><td style="color:#6b7d71">Khadara du vendredi</td><td>${f.khadara_vendredi ? 'oui' : 'non'} ${echapper(f.khadara_horaire || '')}</td></tr>
+      <tr><td style="color:#6b7d71">Wazifa quotidienne</td><td>${f.wazifa_quotidienne ? 'oui' : 'non'} ${echapper(f.wazifa_horaire || '')}</td></tr>
+      <tr><td style="color:#6b7d71">Disciples déclarés</td><td>${f.effectif ?? '—'}</td></tr>
+    </table>`;
+
+  const ligneCompte = (liste) => liste.map((x) =>
+    `<tr><td style="color:#6b7d71">${echapper(x.libelle)}</td><td><strong>${x.nombre}</strong></td></tr>`
+  ).join('');
+
+  // Un échec de lecture se dit, et ne se remplace jamais par un zéro :
+  // « aucune fiche » et « la base n'a pas répondu » ne veulent pas dire
+  // la même chose pour qui lit ce message.
+  const recapitulatif = lectureEnEchec
+    ? `<p style="color:#B4342A">Le récapitulatif de l'annuaire n'a pas pu être calculé : la base n'a pas répondu. La fiche ci-dessus est bien enregistrée. Ce n'est pas un annuaire vide.</p>`
+    : `
+    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:17px;margin:22px 0 4px">L'annuaire des Dahiras</h2>
+    <p style="font-size:13px;color:#6b7d71;margin:0 0 10px">Arrêté au ${horodatage}. Les fiches de test sont exclues.</p>
+    ${t.nombre === 0
+      ? '<p style="font-size:14px">Aucune fiche enregistrée à ce jour.</p>'
+      : `
+    <table cellpadding="5" width="280" style="font-size:14px;border-collapse:collapse;border:1px solid #d9d2c4;margin-bottom:10px">
+      <tr style="background:#EFE8DC"><td colspan="2"><strong>${t.nombre} fiche${t.nombre > 1 ? 's' : ''} au total</strong></td></tr>
+      ${ligneCompte(t.parStatut)}
+    </table>
+    <table cellpadding="5" width="280" style="font-size:14px;border-collapse:collapse;border:1px solid #d9d2c4;margin-bottom:10px">
+      <tr style="background:#EFE8DC"><td colspan="2"><strong>Par zone</strong></td></tr>
+      ${ligneCompte(t.parZone)}
+    </table>
+    ${t.effectifDeclare.renseignees
+      ? `<p style="font-size:13px;color:#6b7d71">Disciples déclarés : <strong>${t.effectifDeclare.somme.toLocaleString('fr-FR')}</strong>, sur ${t.effectifDeclare.renseignees} fiche${t.effectifDeclare.renseignees > 1 ? 's' : ''} qui ont renseigné ce nombre sur ${t.nombre}. Chiffre déclaré par les Dahiras elles-mêmes : il ne correspond ni à des adhésions ni à des engagements de contribution.</p>`
+      : '<p style="font-size:13px;color:#6b7d71">Aucune fiche n\'a renseigné son nombre de disciples.</p>'}`}`;
+
+  // Un fichier sans aucune ligne n'apprend rien et se lit mal — « le
+  // détail des 0 fiches ». Rien n'est joint tant que l'annuaire est vide.
+  const pieceJointe = (lectureEnEchec || t.nombre === 0) ? [] : [{
+    nom: nomFichierCSVDahiras(maintenant),
+    base64: Buffer.from(fabriquerCSVDahiras(lignes), 'utf8').toString('base64'),
+  }];
+
+  const corps = `
+    <p><strong>Nouvelle demande de référencement.</strong> La fiche est en attente et n'apparaît pas encore sur le site.</p>
+    ${laFiche}
+    <p>Pour publier : passer le statut de « En attente » à « Publiée » dans la table <code>dahiras</code>, depuis votre tableau de bord Supabase.</p>
+    ${recapitulatif}
+    ${pieceJointe.length
+      ? `<p style="font-size:13px;color:#6b7d71">Le fichier <strong>${echapper(pieceJointe[0].nom)}</strong> joint à ce message contient le détail des ${t.nombre} fiche${t.nombre > 1 ? 's' : ''}. Il s'ouvre directement dans Excel. Il contient les coordonnées des responsables&#8239;: il est réservé au bureau, ne le transférez pas.</p>`
+      : ''}`;
+
+  const texte = [
+    'Nouvelle demande de référencement en attente de validation.',
+    '',
+    `Référence : ${f.reference}`,
+    `${f.nom} — ${f.ville} ${f.code_postal}`,
+    `Zone : ${f.zone || 'non précisée'}`,
+    `Responsable : ${f.responsable_nom} ${f.responsable_email}`,
+    `Disciples déclarés : ${f.effectif ?? 'non précisé'}`,
+    '',
+    `L'annuaire des Dahiras, arrêté au ${horodatage} :`,
+    ...(lectureEnEchec
+      ? ["Récapitulatif indisponible : la base n'a pas répondu. Ce n'est pas un annuaire vide."]
+      : t.nombre === 0
+        ? ['Aucune fiche enregistrée à ce jour.']
+        : [
+            `${t.nombre} fiche(s) au total.`,
+            'Par statut :',
+            ...t.parStatut.map((x) => `- ${x.libelle} : ${x.nombre}`),
+            'Par zone :',
+            ...t.parZone.map((x) => `- ${x.libelle} : ${x.nombre}`),
+            '',
+            ...(t.effectifDeclare.renseignees
+              ? [`- Disciples déclarés : ${t.effectifDeclare.somme} sur ${t.effectifDeclare.renseignees} fiche(s) renseignée(s) ; chiffre déclaratif, sans lien avec les engagements`]
+              : []),
+          ]),
+    '',
+    ...(pieceJointe.length ? [`Fichier joint : ${pieceJointe[0].nom}`] : []),
+  ].join('\n');
+
+  return {
+    sujet: `Dahira à valider — ${f.nom} (${f.ville})`,
+    texte,
+    html: gabarit('Dahira à valider', corps),
+    pieces: pieceJointe,
+  };
+}
+
 async function journaliser(objet, destinataire, modele, promesse) {
   const resultat = await promesse;
   try {
@@ -183,7 +292,11 @@ async function journaliser(objet, destinataire, modele, promesse) {
       objet_id: objet.id,
       destinataire,
       modele,
+      // « envoye » veut dire accepté par le fournisseur, pas remis au
+      // destinataire. reference_fournisseur permet de retrouver cet
+      // envoi précis dans ses journaux, et donc de statuer sur la remise.
       statut: resultat.envoye ? 'envoye' : 'echec',
+      reference_fournisseur: resultat.id || null,
       tentatives: 1,
       derniere_erreur: resultat.envoye ? null : String(resultat.motif).slice(0, 300),
       envoye_le: resultat.envoye ? new Date().toISOString() : null,

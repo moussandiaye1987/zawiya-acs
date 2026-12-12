@@ -187,6 +187,93 @@ export function nomFichierCSVPartenariats(date = new Date()) {
   return nomFichierCSV(date).replace('engagements-', 'partenariats-');
 }
 
+/* ---------------------------------------------------------------------
+   ANNUAIRE DES DAHIRAS
+   ---------------------------------------------------------------------
+   Troisième export, distinct des deux autres. Une Dahira référencée
+   n'est ni un engagement ni un soutien : aucun montant ne figure ici,
+   et l'effectif déclaré ne se confond avec aucun chiffre de collecte.
+   --------------------------------------------------------------------- */
+const COLONNES_DAHIRA = [
+  ['Référence',                (d) => texte(d.reference)],
+  ['Reçue le',                 (d) => horodatage(d.recu_le)],
+  ['Statut',                   (d) => texte(d.statut)],
+  ['Dahira',                   (d) => texte(d.nom)],
+  ['Guide',                    (d) => texte(d.guide)],
+  ['Zone',                     (d) => texte(d.zone)],
+  ['Ville',                    (d) => texte(d.ville)],
+  ['Code postal',              (d) => texte(d.code_postal)],
+  ['Département',              (d) => texte(d.departement)],
+  ['Lieu des activités',       (d) => texte(d.lieu_activites)],
+  ['Responsable',              (d) => texte(d.responsable_nom)],
+  ['E-mail du responsable',    (d) => texte(d.responsable_email)],
+  ['Téléphone du responsable', (d) => texte(d.responsable_telephone)],
+  ['Téléphone public',         (d) => texte(d.contact_public_telephone)],
+  ['Affichage du téléphone autorisé', (d) => texte(oui(d.contact_public_autorise))],
+  ['Khadara du vendredi',      (d) => texte(oui(d.khadara_vendredi))],
+  ['Horaire de la Khadara',    (d) => texte(d.khadara_horaire)],
+  ['Wazifa quotidienne',       (d) => texte(oui(d.wazifa_quotidienne))],
+  ['Horaire de la Wazifa',     (d) => texte(d.wazifa_horaire)],
+  // Déclaré par la Dahira elle-même, jamais vérifié ni rapproché des
+  // engagements : l'intitulé le dit, pour qu'aucune lecture ne l'oublie.
+  ['Disciples déclarés',       (d) => entier(d.effectif)],
+  ['Version du consentement',  (d) => texte(d.consentement_version)],
+  ['Note interne',             (d) => texte(d.note_interne)],
+];
+
+/**
+ * @param {Array<object>} lignes  fiches de Dahiras, tests déjà écartés
+ * @returns {string} le contenu du fichier, BOM compris
+ */
+export function fabriquerCSVDahiras(lignes) {
+  const entete = COLONNES_DAHIRA.map(([nom]) => `"${nom}"`).join(';');
+  const corps = (lignes || []).map(
+    (d) => COLONNES_DAHIRA.map(([, lire]) => lire(d)).join(';')
+  );
+  return '﻿' + [entete, ...corps].join('\r\n') + '\r\n';
+}
+
+/** dahiras-zawiya-2026-12-12.csv */
+export function nomFichierCSVDahiras(date = new Date()) {
+  return nomFichierCSV(date).replace('engagements-', 'dahiras-');
+}
+
+/**
+ * Récapitulatif de l'annuaire : combien de fiches, dans quel état, dans
+ * quelles zones.
+ *
+ * L'effectif déclaré est rendu avec le nombre de fiches qui l'ont
+ * renseigné. Sans cette précision, une somme portant sur trois fiches
+ * sur douze se lirait comme le total de l'annuaire.
+ */
+export function totauxDahiras(lignes) {
+  const fiches = lignes || [];
+  const compter = (cle, defaut) => {
+    const m = new Map();
+    for (const d of fiches) {
+      const v = (d[cle] || '').trim() || defaut;
+      m.set(v, (m.get(v) || 0) + 1);
+    }
+    return [...m.entries()]
+      .map(([libelle, nombre]) => ({ libelle, nombre }))
+      .sort((a, b) => b.nombre - a.nombre || a.libelle.localeCompare(b.libelle, 'fr'));
+  };
+
+  let somme = 0;
+  let renseignees = 0;
+  for (const d of fiches) {
+    const n = Number(d.effectif);
+    if (Number.isFinite(n) && n > 0) { somme += n; renseignees++; }
+  }
+
+  return {
+    nombre: fiches.length,
+    parStatut: compter('statut', 'statut non renseigné'),
+    parZone: compter('zone', 'zone non précisée'),
+    effectifDeclare: { somme, renseignees },
+  };
+}
+
 /** engagements-zawiya-2026-10-25.csv */
 export function nomFichierCSV(date = new Date()) {
   const p = Object.fromEntries(
