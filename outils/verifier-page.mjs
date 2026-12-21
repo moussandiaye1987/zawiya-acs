@@ -668,13 +668,13 @@ setTimeout(() => {
   console.log('\nLOGOS DES DEUX STRUCTURES');
   const logosHaut = [...d.querySelectorAll('.topbar img')].map((i) => i.getAttribute('src'));
   const logosBas  = [...d.querySelectorAll('footer .logos img')].map((i) => i.getAttribute('src'));
-  v('le logo ACS est en haut de page', logosHaut.some((s) => /logoacs/.test(s)));
+  v('le logo ACS est en haut de page', logosHaut.some((s) => /logo-acs/.test(s)));
   v('le logo FAF est en haut de page', logosHaut.some((s) => /logofaf/.test(s)));
   v('les deux logos sont côte à côte', (() => {
     const m = d.querySelector('.topbar .marques');
     return Boolean(m) && m.querySelectorAll('img').length === 2;
   })());
-  v('le logo ACS est en bas de page', logosBas.some((s) => /logoacs/.test(s)));
+  v('le logo ACS est en bas de page', logosBas.some((s) => /logo-acs/.test(s)));
   v('le logo FAF est en bas de page', logosBas.some((s) => /logofaf/.test(s)));
   v('les deux structures sont nommées en bas de page', (() => {
     const t = d.querySelector('footer .logos').textContent;

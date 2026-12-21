@@ -1,0 +1,19 @@
+# Site du projet de Zawiya Cheikh Ibrahim Niasse
+# Association Connaissance et Savoir — https://zawiya-cheikh-ibrahima-niass.netlify.app
+#
+# Le site est public et souhaite être trouvé, par les moteurs de
+# recherche comme par les moteurs de réponse. Aucune restriction n'est
+# posée sur le contenu : la règle ci-dessous vaut pour tous les robots,
+# ceux des assistants compris.
+
+User-agent: *
+Allow: /
+
+# Les fonctions du serveur ne sont pas des pages. Elles rendent des
+# données, dont certaines nominatives derrière une clé, et n'ont rien à
+# faire dans un index. Cette ligne ne les protège pas — ce sont les
+# contrôles d'accès du serveur qui le font ; elle évite seulement
+# qu'un robot les parcoure inutilement.
+Disallow: /api/
+
+Sitemap: https://zawiya-cheikh-ibrahima-niass.netlify.app/sitemap.xml
