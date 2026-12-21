@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Le site tient en une page publique, plus la page de confidentialité.
+  Ce fichier ne recense que ce qui existe : découper l'accueil en
+  fausses adresses (#projet, #adherer…) gonflerait l'index sans rien
+  ajouter, et les ancres d'une même page ne sont pas des pages.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://zawiya-cheikh-ibrahima-niass.netlify.app/</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://zawiya-cheikh-ibrahima-niass.netlify.app/confidentialite.html</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+</urlset>

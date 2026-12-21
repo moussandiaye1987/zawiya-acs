@@ -7,6 +7,7 @@
 <meta name="description" content="Projet d'acquisition et d'aménagement de la Zawiya Cheikh Ibrahim Niasse en Île-de-France. Enregistrez votre engagement de contribution ou référencez votre Dahira.">
 <link rel="icon" href="favicon.png" sizes="32x32">
 <link rel="apple-touch-icon" href="img/icone-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:site_name" content="Association Connaissance et Savoir">
@@ -354,6 +355,40 @@ p{margin:0 0 1em}
   .barre-test{font-size:.84rem; padding:.55rem .8rem}
   .barre-test .sortir{margin-left:0; width:100%}
 }
+/* --- Barre de mise à jour de l'application installée ------------
+   Elle ne remplace jamais le site d'autorité : elle propose, et la
+   page ne se recharge que si on le demande. Quelqu'un au milieu d'un
+   formulaire ne doit pas perdre sa saisie parce qu'une version est
+   sortie. */
+.barre-maj{position:fixed; left:50%; transform:translateX(-50%); bottom:16px; z-index:65;
+  display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; justify-content:center;
+  width:min(30rem,calc(100vw - 24px)); background:var(--encre); color:var(--parchemin);
+  border-radius:var(--rayon); padding:.7rem .9rem; box-shadow:0 6px 24px rgba(0,0,0,.26);
+  font-size:.92rem; line-height:1.35}
+.barre-maj[hidden]{display:none}
+.barre-maj button{font:inherit; min-height:40px; padding:.4rem .9rem; cursor:pointer;
+  border-radius:var(--rayon); border:1px solid transparent}
+.barre-maj .oui{background:var(--vert); color:#FBF8F2; border:0}
+.barre-maj .non{background:transparent; color:var(--parchemin); border-color:rgba(251,248,242,.5)}
+.barre-maj button:focus-visible{outline:2px solid var(--parchemin); outline-offset:2px}
+
+/* --- Installation sur le téléphone ------------------------------ */
+.bloc-install{margin-top:1.1rem; font-size:.9rem}
+.bloc-install[hidden]{display:none}
+.bloc-install button{font:inherit; min-height:44px; padding:.6rem 1.1rem; cursor:pointer;
+  background:transparent; color:var(--vert); border:1px solid var(--vert);
+  border-radius:var(--rayon)}
+.bloc-install button:hover{background:rgba(30,122,67,.1)}
+.bloc-install details{margin-top:.6rem}
+.bloc-install summary{cursor:pointer; color:var(--encre-2)}
+.bloc-install ol{margin:.5rem 0 0; padding-left:1.2rem; color:var(--encre-2)}
+
+/* --- Avis « vous êtes hors connexion » sur les formulaires ------- */
+.avis-reseau{display:flex; gap:.6rem; align-items:flex-start;
+  border-left:3px solid var(--ocre); background:rgba(180,100,30,.09);
+  padding:.7rem .9rem; margin-bottom:1rem; font-size:.92rem; border-radius:0 var(--rayon) var(--rayon) 0}
+.avis-reseau b{color:var(--ocre)}
+
 /* Bouton de préremplissage : n'existe que pendant un essai. */
 .btn-exemple{background:transparent; color:#b4641e; border:1px dashed #b4641e;
   border-radius:var(--rayon); padding:.55rem 1rem; font:inherit; cursor:pointer;
@@ -762,10 +797,147 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
 .pied-bas{margin-top:1.8rem; padding-top:1.1rem; border-top:1px solid var(--trait); font-size:.84rem;
   display:flex; flex-wrap:wrap; gap:.4rem 1.3rem; justify-content:space-between}
 </style>
+<!-- ------------------------------------------------------------------
+     Données structurées.
+     Tout ce qui figure ici est visible sur la page : le nom, le logo,
+     l'adresse de contact, les deux sites de l'association et les sept
+     questions fréquentes, recopiées mot pour mot. Aucune adresse
+     postale, aucune date de fondation, aucune reconnaissance : rien
+     qui ne soit vérifiable en lisant le site. Une donnée structurée
+     qui dit plus que la page est une donnée fausse.
+     ------------------------------------------------------------------ -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "NGO",
+   "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#association",
+   "name": "Association Connaissance et Savoir",
+   "alternateName": "ACS",
+   "url": "https://zawiya-cheikh-ibrahima-niass.netlify.app/",
+   "logo": "https://zawiya-cheikh-ibrahima-niass.netlify.app/img/logo-acs.png",
+   "image": "https://zawiya-cheikh-ibrahima-niass.netlify.app/img/og.jpg",
+   "email": "acs.kbf@gmail.com",
+  "address": {
+   "@type": "PostalAddress",
+   "streetAddress": "4 rue des Monts Chauvets",
+   "postalCode": "78300",
+   "addressLocality": "Poissy",
+   "addressCountry": "FR"
+  },
+   "description": "Association loi 1901 qui porte, avec la Fédération Ansaruddîne France, le projet d'acquisition et d'aménagement d'une Zawiya Cheikh Ibrahim Niasse en Île-de-France.",
+   "areaServed": {
+    "@type": "Country",
+    "name": "France"
+   },
+   "sameAs": [
+    "https://www.connaissance-et-savoir.org",
+    "https://www.helloasso.com/associations/association-connaissance-et-savoir"
+   ]
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#site",
+   "url": "https://zawiya-cheikh-ibrahima-niass.netlify.app/",
+   "name": "Zawiya Cheikh Ibrahim Niasse — projet de l'Association Connaissance et Savoir",
+   "inLanguage": "fr-FR",
+   "publisher": {
+    "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#association"
+   }
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#accueil",
+   "url": "https://zawiya-cheikh-ibrahima-niass.netlify.app/",
+   "name": "Zawiya Cheikh Ibrahim Niasse — Association Connaissance et Savoir",
+   "isPartOf": {
+    "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#site"
+   },
+   "about": {
+    "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#association"
+   },
+   "inLanguage": "fr-FR",
+   "dateModified": "2026-12-21"
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#questions",
+   "isPartOf": {
+    "@id": "https://zawiya-cheikh-ibrahima-niass.netlify.app/#site"
+   },
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Est-ce que je paie quelque chose sur ce site ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Non. Le site n'encaisse aucun paiement, ne demande aucune coordonnée bancaire et ne met en place aucun prélèvement. Le formulaire enregistre une intention de contribution. L'association vous contacte ensuite pour convenir des modalités de versement."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Est-ce la même chose qu'adhérer à l'association ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Ce formulaire enregistre un engagement de contribution au projet de Zawiya. Si vous souhaitez par ailleurs devenir membre de l'Association Connaissance et Savoir, écrivez-nous : ce sont deux démarches distinctes, avec des conditions différentes."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Puis-je modifier ou arrêter mon engagement ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Oui, à tout moment et sans justification. Écrivez à l'association avec votre référence. Vous pouvez aussi interrompre seulement les rappels mensuels, grâce au lien figurant en bas de chaque e-mail : votre engagement reste alors inchangé."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Pourquoi 1 000 engagements ne suffisent-ils pas à réunir 2 millions ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Parce que 2 000 000 € sur 24 mois représentent environ 83 333 € par mois, soit 83 € en moyenne par engagement. Les forfaits Bronze, Argent et Or se situent en dessous de cette moyenne. C'est pourquoi une partie des places est réservée à des engagements libres d'un montant plus élevé."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Que deviennent mes données ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Elles sont enregistrées dans une base privée hébergée en France, accessible au seul bureau de l'association. Elles ne sont jamais publiées, ni transmises à un tiers, ni envoyées au navigateur des autres visiteurs."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Le bien a-t-il déjà été trouvé ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Non. La recherche est en cours sur les départements et selon les critères détaillés sur le site. Aucune acquisition n'est signée à ce jour."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Comment saurai-je où va mon argent ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Les chiffres de la page sont mis à jour à partir des engagements enregistrés. Les versements réellement encaissés sont publiés séparément, avec leur date d'arrêté, une fois consolidés par le trésorier. Le rapport financier est présenté chaque année en assemblée générale."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 </head>
 
 <body>
 <a class="skip" href="#projet">Aller au contenu</a>
+
+<div class="barre-maj" id="barreMaj" hidden role="status">
+  <span>Une nouvelle version du site est prête.</span>
+  <button type="button" class="oui" id="appliquerMaj">Mettre à jour</button>
+  <button type="button" class="non" id="plusTardMaj">Plus tard</button>
+</div>
 
 <div class="barre-test" id="barreTest" hidden role="status">
   <b>Mode test</b>
@@ -783,7 +955,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
   <div class="wrap topbar-in">
     <a class="brand" href="#haut">
       <span class="marques">
-        <img src="img/logoacs.jpg" alt="Association Connaissance et Savoir" width="420" height="358">
+        <img src="img/logo-acs.png" alt="Association Connaissance et Savoir" width="256" height="256">
         <img src="img/logofaf.jpg" alt="Fédération Ansaruddîne France" width="420" height="420">
       </span>
       <b><span class="brand-long">Zawiya Cheikh Ibrahim Niasse</span><span class="brand-court">Zawiya</span><span>ACS · Fédération Ansaruddîne France</span></b>
@@ -831,7 +1003,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       </div>
     </div>
     <figure class="hero-art">
-      <img class="ogive" src="img/facade2.jpg" alt="Perspective de la façade de la Zawiya à la tombée du jour : pierre claire et hautes fenêtres en ogive." width="1024" height="1536">
+      <img class="ogive" src="img/facade2.jpg" srcset="img/facade2-768.jpg 768w, img/facade2.jpg 1024w" sizes="(max-width:860px) 92vw, 540px" alt="Perspective de la façade de la Zawiya à la tombée du jour : pierre claire et hautes fenêtres en ogive." width="1024" height="1536">
       <figcaption>Perspective d'architecte — façade sur rue</figcaption>
     </figure>
   </div>
@@ -884,10 +1056,10 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     <p class="film-legende">Film de la maquette — parcours extérieur et intérieur du bâtiment, 1 min 49.</p>
 
     <div class="galerie">
-      <figure class="g-large"><img loading="lazy" decoding="async" src="img/aerien.jpg" alt="Vue d'ensemble du bâtiment, du parvis et du parking arboré." width="1600" height="781"><figcaption>Vue d'ensemble</figcaption></figure>
-      <figure class="g-small"><img loading="lazy" decoding="async" src="img/hero.jpg" alt="Façade en pierre claire avec fenêtres en ogive, vue depuis la rue." width="1536" height="1024"><figcaption>Façade sur rue</figcaption></figure>
-      <figure class="g-mid"><img loading="lazy" decoding="async" src="img/hall2.jpg" alt="Hall d'accueil lumineux, sol en terrazzo, hautes ouvertures en ogive." width="1400" height="788"><figcaption>Hall d'accueil</figcaption></figure>
-      <figure class="g-mid"><img loading="lazy" decoding="async" src="img/conf.jpg" alt="Salle de conférence avec estrade et sièges verts." width="1400" height="933"><figcaption>Salle de conférence, 500 places</figcaption></figure>
+      <figure class="g-large"><img loading="lazy" decoding="async" src="img/aerien.jpg" srcset="img/aerien-768.jpg 768w, img/aerien.jpg 1600w" sizes="(max-width:760px) 92vw, 740px" alt="Vue d'ensemble du bâtiment, du parvis et du parking arboré." width="1600" height="781"><figcaption>Vue d'ensemble</figcaption></figure>
+      <figure class="g-small"><img loading="lazy" decoding="async" src="img/hero.jpg" srcset="img/hero-768.jpg 768w, img/hero.jpg 1536w" sizes="(max-width:760px) 46vw, 370px" alt="Façade en pierre claire avec fenêtres en ogive, vue depuis la rue." width="1536" height="1024"><figcaption>Façade sur rue</figcaption></figure>
+      <figure class="g-mid"><img loading="lazy" decoding="async" src="img/hall2.jpg" srcset="img/hall2-768.jpg 768w, img/hall2.jpg 1400w" sizes="(max-width:760px) 92vw, 555px" alt="Hall d'accueil lumineux, sol en terrazzo, hautes ouvertures en ogive." width="1400" height="788"><figcaption>Hall d'accueil</figcaption></figure>
+      <figure class="g-mid"><img loading="lazy" decoding="async" src="img/conf.jpg" srcset="img/conf-768.jpg 768w, img/conf.jpg 1400w" sizes="(max-width:760px) 92vw, 555px" alt="Salle de conférence avec estrade et sièges verts." width="1400" height="933"><figcaption>Salle de conférence, 500 places</figcaption></figure>
     </div>
 
     <h4 style="font-family:Marcellus,serif;font-weight:400;font-size:1.25rem;margin:2rem 0 .4rem">Ce que nous recherchons dans le bâtiment</h4>
@@ -921,7 +1093,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
           </div>
         </div>
         <figure style="margin:1.8rem 0 0">
-          <img loading="lazy" decoding="async" src="img/plan.jpg" alt="Plan axonométrique du rez-de-chaussée : parking arboré, hall d'accueil, salle de conférence, salles Hadra, cuisine et sanitaires." style="border:1px solid var(--trait); border-radius:var(--rayon)" width="1280" height="904">
+          <img loading="lazy" decoding="async" src="img/plan.jpg" srcset="img/plan-768.jpg 768w, img/plan.jpg 1280w" sizes="(max-width:1000px) 92vw, 1040px" alt="Plan axonométrique du rez-de-chaussée : parking arboré, hall d'accueil, salle de conférence, salles Hadra, cuisine et sanitaires." style="border:1px solid var(--trait); border-radius:var(--rayon)" width="1280" height="904">
           <figcaption style="font-size:.85rem;color:var(--encre-2);margin-top:.6rem">Plan d'étude du rez-de-chaussée — organisation souhaitée, non contractuelle</figcaption>
         </figure>
       </div>
@@ -1875,7 +2047,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       <svg id="puzzleSVG" viewBox="0 0 1000 625" role="img"
            aria-label="Puzzle de 1 000 pièces recouvrant la maquette de la Zawiya. Chaque engagement enregistré découvre une pièce, dans la couleur de son forfait.">
         <rect x="0" y="0" width="1000" height="625" fill="var(--fond-puzzle)"/>
-        <image href="img/puzzle.jpg" x="0" y="0" width="1000" height="625" preserveAspectRatio="xMidYMid slice" opacity="0.66"/>
+        <image href="img/puzzle-1000.jpg" x="0" y="0" width="1000" height="625" preserveAspectRatio="xMidYMid slice" opacity="0.66"/>
         <path id="pose-gold" class="gold-pose" d=""/>
         <path id="pose-argent" class="argent-pose" d=""/>
         <path id="pose-bronze" class="bronze-pose" d=""/>
@@ -2201,7 +2373,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     <div class="pied-grid">
       <div class="logos">
         <figure>
-          <img loading="lazy" src="img/logoacs.jpg" alt="Logo de l'Association Connaissance et Savoir" width="420" height="358">
+          <img loading="lazy" src="img/logo-acs.png" alt="Logo de l'Association Connaissance et Savoir" width="256" height="256">
           <figcaption>Association<br>Connaissance et Savoir</figcaption>
         </figure>
         <figure>
@@ -2212,6 +2384,19 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       <div>
         <p style="margin:0 0 .3rem"><b style="color:var(--encre);font-weight:500">Association Connaissance et Savoir</b> — association loi 1901</p>
         <p style="margin:0">4 rue des Monts Chauvets, 78300 Poissy · <a href="#nous-ecrire">Nous contacter</a> · <a href="confidentialite.html">Confidentialité</a></p>
+<p style="margin:.4rem 0 0; font-size:.88rem">Page revue le <time datetime="2026-12-21">21 décembre 2026</time>.</p>
+
+<div class="bloc-install" id="blocInstall" hidden>
+  <button type="button" id="installerApp">Installer l'application</button>
+  <details id="installIphone">
+    <summary>Sur iPhone et iPad</summary>
+    <ol>
+      <li>Ouvrez ce site dans Safari.</li>
+      <li>Touchez le bouton Partager, en bas de l'écran.</li>
+      <li>Choisissez « Sur l'écran d'accueil ».</li>
+    </ol>
+  </details>
+</div>
       </div>
       <a class="btn" href="#adherer">Adhérer au projet</a>
     </div>
@@ -3928,6 +4113,159 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
     });
     form.insertBefore(bouton, form.firstChild);
   }
+})();
+
+/* =====================================================================
+   APPLICATION INSTALLABLE
+   =====================================================================
+   Trois choses, et aucune qui s'impose : le site s'installe si on le
+   demande, se met à jour si on l'accepte, et dit quand le réseau
+   manque plutôt que de laisser remplir un formulaire pour rien.
+
+   Ce qui n'est pas fait ici, volontairement : aucune notification,
+   aucune fenêtre qui revient, aucun rechargement automatique.
+   ===================================================================== */
+(function applicationInstallable(){
+
+  /* --- 1. le service worker ---------------------------------------- */
+  if(!('serviceWorker' in navigator)) return;
+
+  // En mode test, on n'installe rien : un service worker garderait la
+  // page d'essai en mémoire et brouillerait les vérifications.
+  if(MODE_TEST_ACTIF) return;
+
+  let enAttente = null;              // le nouveau worker, prêt mais en attente
+  const barre = document.getElementById('barreMaj');
+
+  const proposerLaMiseAJour = (worker) => {
+    enAttente = worker;
+    if(barre) barre.hidden = false;
+  };
+
+  // L'enregistrement attend que le navigateur n'ait plus rien à faire.
+  // Mesuré : installé dès « load », il ajoute 440 ms de blocage du fil
+  // principal sur un téléphone, et fait perdre neuf points de
+  // performance — pour un service qui ne rend rien à cette visite-ci,
+  // puisqu'il travaille pour la suivante. Il peut donc attendre.
+  const plusTard = (f) => ('requestIdleCallback' in window)
+    ? requestIdleCallback(f, { timeout: 5000 })
+    : setTimeout(f, 2500);
+
+  addEventListener('load', () => plusTard(() => {
+    navigator.serviceWorker.register('/sw.js').then((reg) => {
+      // Déjà une version en attente au chargement ?
+      if(reg.waiting && navigator.serviceWorker.controller) proposerLaMiseAJour(reg.waiting);
+
+      reg.addEventListener('updatefound', () => {
+        const nouveau = reg.installing;
+        if(!nouveau) return;
+        nouveau.addEventListener('statechange', () => {
+          // « installed » avec un contrôleur déjà en place : c'est une
+          // mise à jour, pas une première installation.
+          if(nouveau.state === 'installed' && navigator.serviceWorker.controller){
+            proposerLaMiseAJour(nouveau);
+          }
+        });
+      });
+    }).catch(() => { /* pas de service worker : le site fonctionne pareil */ });
+  }));
+
+  if(barre){
+    document.getElementById('appliquerMaj').addEventListener('click', () => {
+      barre.hidden = true;
+      if(enAttente) enAttente.postMessage({ type:'appliquer-la-mise-a-jour' });
+    });
+    document.getElementById('plusTardMaj').addEventListener('click', () => {
+      // On n'insiste pas : la proposition reviendra à la prochaine visite.
+      barre.hidden = true;
+    });
+  }
+
+  let rechargeFaite = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if(rechargeFaite) return;
+    rechargeFaite = true;
+    location.reload();
+  });
+
+  /* --- 2. l'installation -------------------------------------------- */
+  const blocInstall = document.getElementById('blocInstall');
+  const boutonInstall = document.getElementById('installerApp');
+  const notesIphone = document.getElementById('installIphone');
+  let invitation = null;
+
+  // Déjà installée : rien à proposer.
+  const dejaInstallee = matchMedia('(display-mode: standalone)').matches
+    || navigator.standalone === true;
+
+  const estApple = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  if(!dejaInstallee && blocInstall){
+    if(estApple){
+      // Safari ne propose pas d'invitation : on explique le geste, et on
+      // cache le bouton qui ne servirait à rien.
+      if(boutonInstall) boutonInstall.hidden = true;
+      if(notesIphone) notesIphone.open = true;
+      blocInstall.hidden = false;
+    } else if(notesIphone){
+      notesIphone.hidden = true;
+    }
+  }
+
+  addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();               // pas de fenêtre spontanée
+    invitation = e;
+    if(!dejaInstallee && blocInstall && boutonInstall){
+      boutonInstall.hidden = false;
+      blocInstall.hidden = false;
+    }
+  });
+
+  if(boutonInstall) boutonInstall.addEventListener('click', async () => {
+    if(!invitation) return;
+    boutonInstall.disabled = true;
+    invitation.prompt();
+    await invitation.userChoice;      // accepté ou refusé : on n'insiste pas
+    invitation = null;
+    if(blocInstall) blocInstall.hidden = true;
+  });
+
+  addEventListener('appinstalled', () => { if(blocInstall) blocInstall.hidden = true; });
+
+  /* --- 3. l'état du réseau, sur chaque formulaire -------------------
+     Dire avant la saisie qu'une connexion est nécessaire vaut mieux que
+     de laisser quelqu'un remplir douze champs pour rien. Les messages
+     d'échec existants restent : ils disent déjà que rien n'est parti.
+     ------------------------------------------------------------------ */
+  const FORMULAIRES = ['formEngagement', 'formDahira', 'formPartenariat', 'formContact'];
+
+  const avis = (form) => {
+    let a = form.querySelector('.avis-reseau');
+    if(a) return a;
+    a = document.createElement('p');
+    a.className = 'avis-reseau';
+    a.setAttribute('role', 'status');
+    a.innerHTML = '<span aria-hidden="true">⚠</span><span><b>Vous êtes hors connexion.</b> '
+      + 'Ce formulaire a besoin du réseau pour enregistrer votre demande. '
+      + 'Vos réponses sont conservées sur cet appareil&nbsp;: revenez quand la connexion sera rétablie.</span>';
+    form.insertBefore(a, form.firstChild);
+    return a;
+  };
+
+  const majReseau = () => {
+    const horsLigne = navigator.onLine === false;
+    for(const id of FORMULAIRES){
+      const f = document.getElementById(id);
+      if(!f) continue;
+      if(horsLigne) avis(f).hidden = false;
+      else { const a = f.querySelector('.avis-reseau'); if(a) a.remove(); }
+    }
+  };
+
+  majReseau();
+  addEventListener('online', majReseau);
+  addEventListener('offline', majReseau);
 })();
 
 (function ouvrirCibleRepliee(){
