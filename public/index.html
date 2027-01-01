@@ -54,7 +54,7 @@
   --vert:#1A6B3B; --vert-vif:#7CB230;
   --nuit:#12321F; --sur-nuit:#EFE8DC; --sur-nuit-2:rgba(239,232,220,.74);
   --trait:rgba(20,48,31,.16); --trait-fort:rgba(20,48,31,.34);
-  --alerte:#B4342A;
+  --alerte:#B4342A; --ocre:#B4641E;
   --voile-or:#F3DFAB; --voile-argent:#DEE3E7; --voile-bronze:#EACFAE; --voile-libre:#DCE9CD;
   --voile-trait:rgba(20,48,31,.18); --fond-puzzle:#EFE6D4;
   --tr-or:#A87F14; --tr-argent:#7F8A94; --tr-bronze:#8A5722; --tr-libre:#3F7A1E;
@@ -67,7 +67,7 @@
     --vert:#63BC82; --vert-vif:#A5D65C;
     --nuit:#0A1410; --sur-nuit:#EDE6DA; --sur-nuit-2:rgba(237,230,218,.72);
     --trait:rgba(237,230,218,.17); --trait-fort:rgba(237,230,218,.34);
-    --alerte:#F0A096;
+    --alerte:#F0A096; --ocre:#D79A52;
     --voile-or:#2C2617; --voile-argent:#232729; --voile-bronze:#2B2018; --voile-libre:#1E2A18;
     --voile-trait:rgba(237,230,218,.15); --fond-puzzle:#14231B;
     --tr-or:#EDC65E; --tr-argent:#DCE0E3; --tr-bronze:#D0924E; --tr-libre:#9BD25C;
@@ -355,6 +355,30 @@ p{margin:0 0 1em}
   .barre-test{font-size:.84rem; padding:.55rem .8rem}
   .barre-test .sortir{margin-left:0; width:100%}
 }
+/* --- Statut de démonstration -------------------------------------
+   Dans le flux normal, en tête de document : c'est la première chose
+   qu'on lit, et elle ne recouvre rien. Pas de croix pour la fermer —
+   ce n'est pas une sollicitation mais un état du projet. */
+.bandeau-demo{background:var(--nuit); color:var(--sur-nuit);
+  padding:.85rem max(1rem, calc((100vw - 1120px) / 2)); font-size:.93rem; line-height:1.45}
+.bandeau-demo[hidden]{display:none}
+/* La couleur est posée sur le paragraphe, pas seulement sur le
+   conteneur : une règle plus spécifique de la feuille remettait les
+   paragraphes en --encre, c'est-à-dire en encre sur l'encre. */
+.bandeau-demo p{margin:0; max-width:62ch; color:var(--sur-nuit)}
+.bandeau-demo p + p{margin-top:.35rem; color:var(--sur-nuit-2)}
+.bandeau-demo b{color:#E8A85C; text-transform:uppercase;
+  letter-spacing:.07em; font-size:.8rem; font-weight:700}
+.bandeau-demo strong{color:var(--sur-nuit)}
+@media (max-width:520px){ .bandeau-demo{font-size:.88rem; padding:.75rem 1rem} }
+
+/* --- Rappel du même statut, là où l'on s'engage ------------------- */
+.avis-demo{border-left:3px solid var(--ocre); background:rgba(180,100,30,.09);
+  padding:.75rem .95rem; margin-bottom:1.1rem; font-size:.93rem;
+  border-radius:0 var(--rayon) var(--rayon) 0}
+.avis-demo[hidden]{display:none}
+.avis-demo b{color:var(--ocre)}
+
 /* --- Barre de mise à jour de l'application installée ------------
    Elle ne remplace jamais le site d'autorité : elle propose, et la
    page ne se recharge que si on le demande. Quelqu'un au milieu d'un
@@ -362,15 +386,15 @@ p{margin:0 0 1em}
    sortie. */
 .barre-maj{position:fixed; left:50%; transform:translateX(-50%); bottom:16px; z-index:65;
   display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; justify-content:center;
-  width:min(30rem,calc(100vw - 24px)); background:var(--encre); color:var(--parchemin);
+  width:min(30rem,calc(100vw - 24px)); background:var(--nuit); color:var(--sur-nuit);
   border-radius:var(--rayon); padding:.7rem .9rem; box-shadow:0 6px 24px rgba(0,0,0,.26);
   font-size:.92rem; line-height:1.35}
 .barre-maj[hidden]{display:none}
 .barre-maj button{font:inherit; min-height:40px; padding:.4rem .9rem; cursor:pointer;
   border-radius:var(--rayon); border:1px solid transparent}
 .barre-maj .oui{background:var(--vert); color:#FBF8F2; border:0}
-.barre-maj .non{background:transparent; color:var(--parchemin); border-color:rgba(251,248,242,.5)}
-.barre-maj button:focus-visible{outline:2px solid var(--parchemin); outline-offset:2px}
+.barre-maj .non{background:transparent; color:var(--sur-nuit); border-color:var(--sur-nuit-2)}
+.barre-maj button:focus-visible{outline:2px solid var(--sur-nuit); outline-offset:2px}
 
 /* --- Installation sur le téléphone ------------------------------ */
 .bloc-install{margin-top:1.1rem; font-size:.9rem}
@@ -933,6 +957,25 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
 <body>
 <a class="skip" href="#projet">Aller au contenu</a>
 
+<!-- ------------------------------------------------------------------
+     STATUT DE DÉMONSTRATION
+     Visible PAR DÉFAUT, et retiré seulement si l'API confirme que la
+     campagne est ouverte. Le sens de la sécurité est volontaire : si le
+     serveur ne répond pas, le bandeau reste. Mieux vaut dire « en
+     préparation » à tort que laisser croire à une campagne ouverte.
+
+     Il se lève le jour du lancement en passant collecte_demarree à vrai
+     dans la table suivi_association — aucun redéploiement, aucune
+     modification de code.
+     ------------------------------------------------------------------ -->
+<div class="bandeau-demo" id="bandeauDemo" role="note">
+  <p><b>Projet en préparation</b> — la campagne n'est pas encore officiellement
+  ouverte, et ce site est en cours de finalisation.</p>
+  <p>Vous pouvez vous engager dès maintenant : <strong>les engagements déjà
+  enregistrés sont réels et seront honorés</strong>. L'association vous
+  recontactera pour convenir des modalités.</p>
+</div>
+
 <div class="barre-maj" id="barreMaj" hidden role="status">
   <span>Une nouvelle version du site est prête.</span>
   <button type="button" class="oui" id="appliquerMaj">Mettre à jour</button>
@@ -1146,6 +1189,13 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       <span class="etape">Étape 1</span>
       <h2>Enregistrer mon engagement de contribution</h2>
       <p>Choisissez un montant mensuel et une durée. Vous recevrez une référence personnelle, puis l'association vous contactera pour la mise en place du versement.</p>
+    </div>
+
+    <div class="avis-demo" id="avisDemo">
+      <b>La campagne n'est pas encore officiellement ouverte.</b>
+      Votre engagement sera bien enregistré et honoré ; l'association vous
+      recontactera pour convenir des modalités. Aucun paiement n'est
+      effectué sur ce site.
     </div>
 
     <div class="bandeau-test" id="bandeauTest" hidden role="status">
@@ -3079,6 +3129,18 @@ async function chargerDonnees(){
 
   ETAT.donnees = d;
   ETAT.dahiras = (d && Array.isArray(d.dahiras)) ? d.dahiras : [];
+
+  // Le statut de démonstration ne se lève que sur une réponse explicite
+  // du serveur. Absence de réponse, réponse illisible, champ manquant :
+  // le bandeau reste. On ne retire jamais un avertissement par défaut.
+  try {
+    if(d && d.collecte_demarree === true){
+      for(const id of ['bandeauDemo', 'avisDemo']){
+        const el = document.getElementById(id);
+        if(el) el.hidden = true;
+      }
+    }
+  } catch(e){ console.error('statut de démonstration', e); }
 
   try { rendreTableauDeBord(d); } catch(e){ console.error('tableau de bord', e); }
   try { rendreAdhesions(d); } catch(e){ console.error('adhésions', e); }

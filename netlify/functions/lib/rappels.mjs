@@ -26,7 +26,20 @@ export async function executerRappels(req) {
   // Le contrôle du secret appartient au point d'entrée HTTP (rappels-test.mjs) :
   // la tâche planifiée, elle, n'est pas exposée sur le réseau.
   const parametresURL = req ? new URL(req.url).searchParams : null;
-  const forcer = parametresURL ? parametresURL.get('forcer') === '1' : false;
+
+  // « forcer » contourne le jour, l'heure et l'interrupteur général : il
+  // ne doit jamais être accessible sans la clé d'administration.
+  //
+  // rappels-test.mjs vérifie déjà cette clé avant d'appeler ici. La
+  // tâche planifiée rappels-mensuels, elle, n'en vérifie aucune : sa
+  // protection tient à ce que Netlify n'expose pas les fonctions
+  // planifiées en HTTP. C'est vrai aujourd'hui, et c'est un seul point
+  // d'appui. Le second verrou est ici : sans la clé, « forcer » est
+  // ignoré, quel que soit le point d'entrée par lequel on arrive.
+  const cleFournie = parametresURL ? parametresURL.get('cle') : null;
+  const cleValide = Boolean(process.env.SECRET_ADMIN)
+    && cleFournie === process.env.SECRET_ADMIN;
+  const forcer = Boolean(parametresURL && parametresURL.get('forcer') === '1' && cleValide);
 
   /* --- simulation de planification ---------------------------------
      `?simuler=2026-12-31T18:00:00+01:00` répond à une seule question :

@@ -647,6 +647,47 @@ setTimeout(() => {
         && /jauge/.test(t) && /aucun rappel/.test(t)
         && /Quitter le mode test/.test(t);
   })());
+  /* --- STATUT DE DÉMONSTRATION -----------------------------------
+     Le sens de la sécurité compte plus que la présence du bandeau : il
+     doit être visible SANS que rien ne s'exécute, et ne disparaître que
+     sur une réponse explicite du serveur. */
+  {
+    const d = dom.window.document;
+    const b = d.getElementById('bandeauDemo');
+    v('le bandeau de démonstration existe', Boolean(b));
+    // Le banc simule une campagne ouverte, donc le script lève le
+    // bandeau à juste titre. Le défaut se vérifie sur le HTML livré,
+    // avant qu'aucun script ne s'exécute : c'est ce que voit un
+    // visiteur dont le réseau est lent, et un robot d'indexation.
+    v('il est visible dans le HTML livré, avant tout script',
+      /<div class="bandeau-demo" id="bandeauDemo" role="note">/.test(html));
+    v('il dit que la campagne n\'est pas ouverte',
+      Boolean(b) && /n.est pas encore officiellement\s+ouverte/.test(b.textContent));
+    v('il dit que les engagements déjà pris sont réels',
+      Boolean(b) && /réels et seront honorés/.test(b.textContent));
+    v('il n\'empêche pas de s\'engager',
+      Boolean(b) && /vous engager dès maintenant/.test(b.textContent));
+    v('il ne se ferme pas d\'un clic : ce n\'est pas une sollicitation',
+      Boolean(b) && b.querySelectorAll('button').length === 0);
+
+    const a = d.getElementById('avisDemo');
+    v('le même statut est rappelé là où l\'on s\'engage', Boolean(a));
+    v('ce rappel est visible lui aussi dans le HTML livré',
+      /<div class="avis-demo" id="avisDemo">/.test(html));
+    // Et la levée fonctionne : le banc répond collecte_demarree vrai.
+    v('une campagne déclarée ouverte lève bien les deux',
+      Boolean(b) && b.hidden === true && Boolean(a) && a.hidden === true);
+    v('il redit qu\'aucun paiement n\'est effectué',
+      Boolean(a) && /Aucun paiement/.test(a.textContent));
+
+    // Le bandeau ne doit se lever que sur collecte_demarree === true.
+    const src = html;
+    v('la levée est pilotée par la donnée, non par le code',
+      /collecte_demarree === true/.test(src));
+    v('aucune autre condition ne peut la lever',
+      (src.match(/bandeauDemo/g) || []).length === 2);
+  }
+
   v('il indique comment revenir au mode normal', (() => {
     const d = domTest.window.document;
     const barre = d.getElementById('barreTest');

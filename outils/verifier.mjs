@@ -42,6 +42,7 @@ function reinitialiser(){
   APPELS.geocodages.length = 0; APPELS.geocodageEnPanne = false; APPELS.soumissionsRecentes = 0;
   APPELS.lectureDahirasEnPanne = false; APPELS.lecturesDahiras = 0;
   APPELS.lecturesDahirasEssais = 0; APPELS.annuaireVide = false;
+  APPELS.lectureEnPanne = false;
   APPELS.lecturesExportReel = 0;
   APPELS.brevoConsultations.length = 0; APPELS.bloquees = []; APPELS.evenements = {};
 }
@@ -139,6 +140,14 @@ globalThis.fetch = async (url, options = {}) => {
     }
 
     const table = segments;
+    // Panne de LECTURE seule : la base refuse les select mais accepte
+    // encore les écritures. C'est le cas utile à garantir — une fonction
+    // qui n'a pas pu regarder doit pouvoir écrire qu'elle n'a pas pu
+    // regarder. Quand la base entière est morte, plus rien n'est
+    // écrivable et il n'y a rien à garantir.
+    if(APPELS.lectureEnPanne && methode === 'GET'){
+      return repJSON({ message:'base injoignable' }, 500);
+    }
     if(table === 'v_export_suivi'){
       // Compteur : une saisie d'essai ne doit JAMAIS faire lire cette vue,
       // qui ne contient que des engagements réels.
@@ -723,14 +732,14 @@ serie('RAPPELS MENSUELS');
 
   BASE.parametres_rappels[0].actifs = true;
   BASE.engagements_a_rappeler = [];
-  r = await executerRappels(req('?forcer=1')); c = await r.json();
+  r = await executerRappels(req('?forcer=1&cle=' + process.env.SECRET_ADMIN)); c = await r.json();
   verifier('forçage sans candidat : rien ne part', c.ok === true && c.envoyes === 0);
 
   // un candidat dont l'adresse n'est pas dans la liste de test
   BASE.engagements_a_rappeler = [{ engagement_id:'id-1', reference:'ZAWIYA-2026-ABCDEF',
     prenom:'Aminata', nom:'Ndiaye', email:'vraie@exemple.test', telephone:null,
     canal:'email', montant_mensuel_declare:50, jeton_prive:'jeton-1' }];
-  r = await executerRappels(req('?forcer=1')); c = await r.json();
+  r = await executerRappels(req('?forcer=1&cle=' + process.env.SECRET_ADMIN)); c = await r.json();
   verifier('mode test : un vrai destinataire est épargné',
     c.ignores === 1 && APPELS.mails.length === 0);
   verifier('la mise à l\'écart est tracée',
@@ -752,7 +761,7 @@ serie('RAPPELS MENSUELS');
   BASE.engagements_a_rappeler = [{ engagement_id:'id-9', reference:'ZAWIYA-2026-ZZZZZZ',
     prenom:'Essai', nom:'TEST', email:'essai@exemple.test', telephone:null,
     canal:'email', montant_mensuel_declare:50, jeton_prive:'jeton-9' }];
-  r = await executerRappels(req('?forcer=1')); c = await r.json();
+  r = await executerRappels(req('?forcer=1&cle=' + process.env.SECRET_ADMIN)); c = await r.json();
   verifier('destinataire de test : le rappel part', c.envoyes === 1 && APPELS.mails.length === 1);
 
   const mail = APPELS.mails[0];
@@ -773,7 +782,7 @@ serie('RAPPELS MENSUELS');
     BASE.rappels.length === 1 && BASE.rappels[0].statut === 'envoye');
 
   // second passage le même mois
-  r = await executerRappels(req('?forcer=1'));
+  r = await executerRappels(req('?forcer=1&cle=' + process.env.SECRET_ADMIN));
   verifier('aucun second envoi le même mois', APPELS.mails.length === 1);
 
   // une personne qui n'a choisi que WhatsApp ne doit rien recevoir par e-mail
@@ -784,7 +793,7 @@ serie('RAPPELS MENSUELS');
   BASE.engagements_a_rappeler = [{ engagement_id:'id-w', reference:'R', prenom:'P', nom:'N',
     email:null, telephone:'0600000000', canal_voulu:'whatsapp',
     montant_mensuel_declare:25, jeton_prive:'j' }];
-  r = await executerRappels(req('?forcer=1')); c = await r.json();
+  r = await executerRappels(req('?forcer=1&cle=' + process.env.SECRET_ADMIN)); c = await r.json();
   verifier('un abonné WhatsApp ne reçoit aucun e-mail', c.envoyes === 0 && APPELS.mails.length === 0);
 }
 
@@ -2321,7 +2330,7 @@ serie('MODE TEST — ce qui reste à l’écart');
       email:e.email, montant_mensuel_declare:e.montant_mensuel_declare,
       jeton_prive:'jeton-' + e.id }));
   APPELS.mails.length = 0;
-  const rr = await executerRappels(new Request('https://site.test/api/rappels-test?forcer=1'));
+  const rr = await executerRappels(new Request('https://site.test/api/rappels-test?forcer=1&cle=' + process.env.SECRET_ADMIN));
   const rc = await rr.json();
   verifier('le rappel n’examine que les engagements réels', rc.examines === 1);
   verifier('aucun rappel n’est adressé à un essai',
@@ -2676,6 +2685,104 @@ serie('MODE TEST — aucune lecture des données réelles');
     !APPELS.mails.some(m => m.to.some(t => t.email === bureauConfigure)));
 
   delete process.env.DESTINATAIRES_TEST;
+}
+
+
+serie('RAPPELS — « forcer » exige la clé d’administration');
+{
+  const { executerRappels } = await import('../netlify/functions/lib/rappels.mjs');
+  const appel = (q) => new Request('https://site.test/api/rappels-mensuels' + q);
+
+  // Le scénario redouté : quelqu'un atteint la tâche planifiée et tente
+  // de déclencher un envoi de masse hors de son créneau.
+  reinitialiser();
+  BASE.parametres_rappels = [{ id:1, actifs:true, jour_du_mois:'1', heure_locale:3,
+    fuseau:'Europe/Paris', canal_email:true, mode_test:false, destinataires_test:[],
+    instructions_reglement:'—', contact_difficulte:'c@exemple.test' }];
+  BASE.engagements_a_rappeler = [
+    { engagement_id:'e1', reference:'ZAWIYA-REEL-1', prenom:'Fatou',
+      email:'fatou@vraie.test', montant_mensuel_declare:25, jeton_prive:'j1' },
+  ];
+
+  let r = await executerRappels(appel('?forcer=1'));
+  let c = await r.json();
+  verifier('sans la clé, le forçage est ignoré', c.action === 'aucune');
+  verifier('le motif reste celui du créneau, non du refus',
+    /jour|heure/.test(c.motif || ''), c.motif);
+  verifier('AUCUN envoi de masse ne part', APPELS.mails.length === 0);
+
+  r = await executerRappels(appel('?forcer=1&cle=mauvaise-cle'));
+  c = await r.json();
+  verifier('une clé erronée ne force pas davantage', c.action === 'aucune');
+  verifier('toujours aucun envoi', APPELS.mails.length === 0);
+
+  r = await executerRappels(appel('?forcer=1&cle=' + process.env.SECRET_ADMIN));
+  c = await r.json();
+  verifier('avec la bonne clé, le forçage fonctionne',
+    c.action !== 'aucune' && c.examines === 1, JSON.stringify(c).slice(0, 80));
+  verifier('et l’envoi part bien', APPELS.mails.length === 1);
+}
+
+serie('VEILLE DES ENVOIS — elle pose la question tous les matins');
+{
+  const { default: veille } = await import('../netlify/functions/veille-envois.mjs');
+
+  /* --- rien à signaler : silence, mais passage consigné ------------ */
+  reinitialiser();
+  BASE.v_envois_en_souffrance = [];
+  let r = await veille(); let c = await r.json();
+  verifier('sans anomalie, la veille n’écrit à personne', APPELS.mails.length === 0);
+  verifier('elle consigne tout de même son passage',
+    (BASE.veille_envois || []).length === 1);
+  verifier('et la ligne dit qu’elle a regardé',
+    BASE.veille_envois[0].detail === 'aucune anomalie'
+    && BASE.veille_envois[0].echecs_24h === 0);
+
+  /* --- une personne laissée sans accusé ---------------------------- */
+  reinitialiser();
+  BASE.v_envois_en_souffrance = [{
+    id:'e-reel', reference:'ZAWIYA-2026-REEPZN', prenom:'Dahirou', nom:'Ndiath',
+    email:'d@exemple.test', envois_reussis:0, envois_en_echec:3,
+    dernier_motif:'brevo 401 unrecognised IP address',
+  }];
+  r = await veille(); c = await r.json();
+
+  verifier('le bureau est alerté', APPELS.mails.length >= 1);
+  verifier('chaque adresse du bureau reçoit la sienne',
+    APPELS.mails.every(m => m.to.length === 1));
+  const m = APPELS.mails[0];
+  verifier('l’objet nomme le problème, pas un code',
+    /sans accusé de réception/.test(m.subject), m.subject);
+  verifier('la personne concernée est nommée',
+    /Dahirou/.test(m.textContent) && /ZAWIYA-2026-REEPZN/.test(m.textContent));
+  verifier('le motif du fournisseur est repris',
+    /unrecognised IP/.test(m.htmlContent));
+  verifier('le passage est consigné avec le compte',
+    BASE.veille_envois[0].en_souffrance === 1
+    && BASE.veille_envois[0].alerte_envoyee === true);
+
+  /* --- la veille ne peut pas lire : elle ne dit pas « tout va bien » */
+  reinitialiser();
+  APPELS.lectureEnPanne = true;
+  r = await veille(); c = await r.json();
+  verifier('lecture impossible : la veille le dit', r.status === 502 && !c.ok);
+  verifier('elle ne prétend pas que tout va bien',
+    (BASE.veille_envois || []).length === 1
+    && /lecture impossible/.test(BASE.veille_envois[0].detail || ''));
+  verifier('et n’envoie aucune fausse assurance', APPELS.mails.length === 0);
+  APPELS.lectureEnPanne = false;
+
+  /* --- l'alerte elle-même échoue : le cas embarrassant -------------- */
+  reinitialiser();
+  BASE.v_envois_en_souffrance = [{ id:'x', reference:'ZAWIYA-X', prenom:'A', nom:'B',
+    envois_reussis:0, envois_en_echec:1, dernier_motif:'brevo 401' }];
+  APPELS.echecMail = true;
+  r = await veille(); c = await r.json();
+  verifier('quand l’alerte ne part pas, la veille l’écrit',
+    c.alerte_en_echec === true && BASE.veille_envois[0].alerte_en_echec === true);
+  verifier('et le motif est conservé',
+    Boolean(BASE.veille_envois[0].detail));
+  APPELS.echecMail = false;
 }
 
 console.log(`${reussis} / ${total} contrôles réussis`);
