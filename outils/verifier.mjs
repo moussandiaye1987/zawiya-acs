@@ -21,7 +21,7 @@ process.env.URL = 'https://site.test';
 /* Base de données simulée                                             */
 /* ------------------------------------------------------------------ */
 const BASE = { engagements: [], dahiras: [], journal_notifications: [], versements: [], rappels: [], messages_contact: [],
-  demandes_partenariat: [],
+  demandes_partenariat: [], suivi_association: [],
   adhesions_helloasso: [], synchronisation_helloasso: [], criteres_rup: [] };
 const HA = { articles: [], appels: [], jetons: 0, panne: 0, authRefusee: false, jetonCourt: false };
 const APPELS = {
@@ -38,6 +38,10 @@ function reinitialiser(){
   Object.keys(BASE).forEach(k => { BASE[k].length = 0; });
   BASE.criteres_rup.push(...CRITERES_RUP.map(c => ({ ...c })));
   BASE.synchronisation_helloasso.push({ id: 1, statut: 'jamais' });
+  // Campagne ouverte par défaut : la plupart des séries vérifient le
+  // fonctionnement normal. La fermeture a sa propre série, plus bas.
+  BASE.suivi_association.push({ id: 1, objectif_euros: 2000000, horizon_mois: 24,
+    versements_recus_euros: null, collecte_demarree: true });
   APPELS.mails.length = 0; APPELS.rpc.length = 0; APPELS.echecMail = false; APPELS.echecPour = null;
   APPELS.geocodages.length = 0; APPELS.geocodageEnPanne = false; APPELS.soumissionsRecentes = 0;
   APPELS.lectureDahirasEnPanne = false; APPELS.lecturesDahiras = 0;
@@ -1243,12 +1247,16 @@ serie('NOUS CONTACTER — validation, envoi et garde-fous');
   verifier('un objet vide est refusé', Boolean((await fautesDe({ objet:'' })).objet));
   verifier('un objet hors de la liste est refusé',
     Boolean((await fautesDe({ objet:'Objet inventé' })).objet));
-  verifier('les quatre objets de la liste sont acceptés', await (async () => {
+  verifier('tous les objets de la liste sont acceptés', await (async () => {
     const { OBJETS_CONTACT } = await import('../netlify/functions/lib/commun.mjs');
     for(const o of OBJETS_CONTACT){
       if(Object.keys(await fautesDe({ objet:o })).length) return false;
     }
-    return OBJETS_CONTACT.length === 4;
+    return OBJETS_CONTACT.length >= 4;
+  })());
+  verifier("« être prévenu de l'ouverture » figure dans la liste fermée", await (async () => {
+    const { OBJETS_CONTACT } = await import('../netlify/functions/lib/commun.mjs');
+    return OBJETS_CONTACT.some(o => /prévenu.+ouverture/i.test(o));
   })());
   verifier('un téléphone fantaisiste est refusé',
     Boolean((await fautesDe({ telephone:'pas un numéro du tout' })).telephone));
@@ -2783,6 +2791,72 @@ serie('VEILLE DES ENVOIS — elle pose la question tous les matins');
   verifier('et le motif est conservé',
     Boolean(BASE.veille_envois[0].detail));
   APPELS.echecMail = false;
+}
+
+serie('COLLECTE FERMÉE — avant le lancement officiel');
+{
+  /* --- campagne fermée : un engagement sincère est refusé ----------- */
+  reinitialiser();
+  BASE.suivi_association[0].collecte_demarree = false;
+  let r = await engagement(requete(engagementValide()));
+  let c = await r.json();
+  verifier('un engagement est refusé quand la collecte est fermée', r.status === 409);
+  verifier('le refus est nommé, pas un code obscur', c.collecte_fermee === true);
+  verifier('le message dit quand ça ouvre', /février/i.test(c.message || ''));
+  verifier('le message oriente vers « Nous contacter »', /contacter/i.test(c.message || ''));
+  verifier('rien n’est écrit en base', BASE.engagements.length === 0);
+  verifier('et aucun e-mail ne part', APPELS.mails.length === 0);
+
+  /* --- la serrure ne dépend pas du navigateur ------------------------
+     Une requête directe, sans page, sans script : même refus.        */
+  reinitialiser();
+  BASE.suivi_association[0].collecte_demarree = false;
+  r = await engagement(requete(engagementValide({ prenom:'Contournement', nom:'Direct' })));
+  verifier('une requête directe est refusée comme les autres', r.status === 409);
+  verifier('aucun engagement créé par la voie directe', BASE.engagements.length === 0);
+
+  /* --- base muette : on refuse, on ne devine pas -------------------- */
+  reinitialiser();
+  BASE.suivi_association.length = 0;          // aucune ligne de suivi
+  r = await engagement(requete(engagementValide()));
+  verifier('statut inconnu : l’engagement est refusé, pas accepté', r.status === 409);
+  verifier('et rien n’est enregistré', BASE.engagements.length === 0);
+
+  reinitialiser();
+  APPELS.lectureEnPanne = true;               // la base ne répond pas
+  r = await engagement(requete(engagementValide()));
+  verifier('base injoignable : refus, jamais une ouverture par défaut', r.status === 409);
+  APPELS.lectureEnPanne = false;
+
+  /* --- les essais passent : c’est le seul moyen de vérifier --------- */
+  reinitialiser();
+  BASE.suivi_association[0].collecte_demarree = false;
+  process.env.DESTINATAIRES_TEST = 'essai@exemple.test';
+  r = await engagement(requete(engagementValide({ est_test:true, email:'essai@exemple.test' })));
+  verifier('un essai reste accepté malgré la fermeture', r.status === 200);
+  verifier('et il est bien marqué comme essai',
+    BASE.engagements.length === 1 && BASE.engagements[0].est_test === true);
+  delete process.env.DESTINATAIRES_TEST;
+
+  /* --- campagne ouverte : rien n’a changé pour le parcours normal --- */
+  reinitialiser();
+  BASE.suivi_association[0].collecte_demarree = true;
+  r = await engagement(requete(engagementValide()));
+  verifier('une fois la collecte ouverte, l’engagement passe', r.status === 200);
+  verifier('et il est enregistré comme un engagement réel',
+    BASE.engagements.length === 1 && BASE.engagements[0].est_test !== true);
+
+  /* --- la fermeture ne ferme QUE les engagements -------------------- */
+  reinitialiser();
+  BASE.suivi_association[0].collecte_demarree = false;
+  const { default: contact } = await import('../netlify/functions/contact.mjs');
+  r = await contact(requete({
+    prenom:'Awa', nom:'Diop', email:'awa@exemple.test',
+    objet:"Être prévenu de l'ouverture des adhésions",
+    message:'Prévenez-moi de l’ouverture, merci.', duree_saisie_ms:9000,
+  }));
+  verifier('le formulaire de contact reste ouvert', r.status === 200);
+  verifier('et le message est enregistré', BASE.messages_contact.length === 1);
 }
 
 console.log(`${reussis} / ${total} contrôles réussis`);

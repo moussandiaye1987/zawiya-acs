@@ -186,6 +186,36 @@ for (const largeur of [390, 1280]) {
   verifier('page normale : aucun bouton de préremplissage',
     (await p.locator('.btn-exemple').count()) === 0);
 
+  /* --- COLLECTE FERMÉE : le formulaire est inerte, pas seulement pâle
+     Le banc répond collecte_demarree: false. On ne se contente pas de
+     lire un attribut : on clique, et on vérifie qu'il ne se passe
+     rien — ni envoi, ni validation, ni message. --------------------- */
+  verifier('le bandeau de préparation est visible',
+    await p.locator('#bandeauDemo').isVisible());
+  verifier('le rappel est visible au-dessus du formulaire',
+    await p.locator('#avisDemo').isVisible());
+  verifier('le formulaire reste lisible : il n’est pas masqué',
+    await p.locator('#formEngagement').isVisible());
+  verifier('le bouton « Enregistrer mon engagement » est inerte',
+    await p.locator('#btnEngagement').isDisabled());
+  verifier('les champs aussi sont inertes',
+    (await p.locator('#prenom').isDisabled()) && (await p.locator('#nom').isDisabled()));
+
+  envoisRecus.length = 0;
+  await p.locator('#btnEngagement').click({ force: true, timeout: 2000 }).catch(() => {});
+  await p.waitForTimeout(400);
+  verifier('un clic forcé n’envoie rien au serveur', envoisRecus.length === 0);
+  verifier('et n’affiche aucune confirmation',
+    !(await p.locator('#confirmationEngagement').isVisible()));
+
+  /* --- « Être prévenu » mène au contact, objet déjà choisi ---------- */
+  await p.locator('#avisDemo [data-prevenir]').click();
+  await p.waitForTimeout(300);
+  verifier('« Être prévenu » choisit l’objet dans le formulaire de contact',
+    /prévenu/i.test(await p.locator('#cObjet').inputValue()));
+  verifier('et le formulaire de contact, lui, reste utilisable',
+    !(await p.locator('#btnContact').isDisabled()));
+
   await p.close();
 }
 

@@ -32,6 +32,33 @@ export default async (req, context) => {
     return json({ ok: true, reference: 'ZAWIYA-0000-XXXXXX', ignore: true });
   }
 
+  // --- collecte pas encore ouverte -------------------------------------
+  // La serrure est ici, pas dans le navigateur : désactiver le formulaire
+  // à l'écran n'empêche personne d'appeler cette adresse directement.
+  // Les essais restent acceptés — c'est le seul moyen de vérifier le
+  // parcours avant le lancement — et sont marqués comme tels.
+  // En cas de doute (base muette, champ absent), on REFUSE : mieux vaut
+  // écarter un engagement sincère que d'en accepter un pendant une
+  // fermeture annoncée publiquement.
+  if (d.est_test !== true) {
+    let ouverte = false;
+    try {
+      const suivi = await lire('suivi_association', 'select=collecte_demarree&id=eq.1');
+      ouverte = suivi?.[0]?.collecte_demarree === true;
+    } catch (e) {
+      console.error('engagement:statut collecte', e.message);
+    }
+    if (!ouverte) {
+      return erreur(
+        "Les adhésions ne sont pas encore ouvertes. La campagne démarre en "
+        + "février : écrivez-nous via « Nous contacter » pour être prévenu "
+        + "de l'ouverture.",
+        409,
+        { collecte_fermee: true }
+      );
+    }
+  }
+
   // --- validation côté serveur, indépendante du navigateur ---
   const champs = {
     prenom: nettoyer(d.prenom, 80),

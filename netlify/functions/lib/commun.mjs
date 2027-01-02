@@ -88,6 +88,7 @@ export const MENTION_DOCUMENTS =
  * boîte de l'association.
  */
 export const OBJETS_CONTACT = [
+  "Être prévenu de l'ouverture des adhésions",
   'Question sur le projet',
   "Question sur l'adhésion",
   'Référencement de ma dahira',

@@ -378,6 +378,17 @@ p{margin:0 0 1em}
   border-radius:0 var(--rayon) var(--rayon) 0}
 .avis-demo[hidden]{display:none}
 .avis-demo b{color:var(--ocre)}
+.btn-prevenir{display:inline-block; padding:.5rem .9rem; border-radius:var(--rayon);
+  background:var(--ocre); color:#fff; text-decoration:none; font-weight:600;
+  font-size:.9rem}
+.btn-prevenir:hover,.btn-prevenir:focus-visible{background:var(--encre)}
+
+/* --- Clôture du formulaire avant le lancement ---------------------
+   Le fieldset désactivé fait le travail ; ceci ne fait que le rendre
+   lisible. Pas de display:none : le formulaire reste consultable. */
+.cloture{border:0; padding:0; margin:0; min-width:0}
+.cloture[disabled]{opacity:.55}
+.cloture[disabled] *{cursor:not-allowed}
 
 /* --- Barre de mise à jour de l'application installée ------------
    Elle ne remplace jamais le site d'autorité : elle propose, et la
@@ -969,11 +980,11 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
      modification de code.
      ------------------------------------------------------------------ -->
 <div class="bandeau-demo" id="bandeauDemo" role="note">
-  <p><b>Projet en préparation</b> — la campagne n'est pas encore officiellement
-  ouverte, et ce site est en cours de finalisation.</p>
-  <p>Vous pouvez vous engager dès maintenant : <strong>les engagements déjà
-  enregistrés sont réels et seront honorés</strong>. L'association vous
-  recontactera pour convenir des modalités.</p>
+  <p><b>Site en préparation — les adhésions ne sont pas encore ouvertes.</b></p>
+  <p>La campagne démarre en février. Le formulaire d'engagement est
+  volontairement désactivé jusque-là.
+  <a href="#contact" data-prevenir="1">Laissez-nous vos coordonnées</a>
+  pour être prévenu de l'ouverture.</p>
 </div>
 
 <div class="barre-maj" id="barreMaj" hidden role="status">
@@ -1008,7 +1019,8 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       <a class="secondaire" href="#adhesion-association">Adhérer à l'association</a>
       <a class="secondaire" href="#partenaire">Devenir partenaire</a>
       <a class="secondaire" href="#nous-ecrire">Nous contacter</a>
-      <a class="primaire" href="#adherer">Adhérer</a>
+      <a class="primaire" href="#contact" data-prevenir="1" data-cta-adhesion
+         data-ouvert="Adhérer">Être prévenu</a>
       <a class="action" href="#referencer"><span class="long">Référencer ma dahira</span><span class="court">Ma dahira</span></a>
     </nav>
     <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuMobile" aria-label="Ouvrir le menu">
@@ -1041,7 +1053,8 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       <p class="lede">Depuis 2003, les disciples de Baye Niass en France se réunissent sans avoir de maison à eux. L'Association Connaissance et Savoir veut acquérir et aménager un lieu permanent en Île-de-France : une salle de 500 places, deux salles de Hadra, une école et l'accueil des Chouyoukh en visite.</p>
       <p class="lede">Nous cherchons <strong>1 000 personnes</strong> prêtes à s'engager sur 24 mois.</p>
       <div class="hero-actions">
-        <a class="btn" href="#adherer">Adhérer au projet</a>
+        <a class="btn" href="#contact" data-prevenir="1" data-cta-adhesion
+           data-ouvert="Adhérer au projet">Être prévenu de l'ouverture</a>
         <a class="btn btn-ghost" href="#transparence">Voir où en est le projet</a>
       </div>
     </div>
@@ -1142,7 +1155,8 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
       </div>
     </details>
 
-    <p style="margin-top:2rem"><a class="btn" href="#adherer">Adhérer au projet</a></p>
+    <p style="margin-top:2rem"><a class="btn" href="#contact" data-prevenir="1"
+       data-cta-adhesion data-ouvert="Adhérer au projet">Être prévenu de l'ouverture</a></p>
 
     <details class="replier">
       <summary>Où nous cherchons, et selon quels critères</summary>
@@ -1192,10 +1206,14 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     </div>
 
     <div class="avis-demo" id="avisDemo">
-      <b>La campagne n'est pas encore officiellement ouverte.</b>
-      Votre engagement sera bien enregistré et honoré ; l'association vous
-      recontactera pour convenir des modalités. Aucun paiement n'est
-      effectué sur ce site.
+      <b>Les adhésions ne sont pas encore ouvertes.</b>
+      Ce formulaire est désactivé jusqu'au lancement officiel de la campagne,
+      prévu en février. Il reste affiché pour que vous puissiez en prendre
+      connaissance : montants, durées, modalités. Rien ne vous est demandé
+      aujourd'hui, et aucun paiement n'est effectué sur ce site.
+      <p style="margin:.6rem 0 0">
+        <a class="btn-prevenir" href="#contact" data-prevenir="1">Être prévenu de l'ouverture</a>
+      </p>
     </div>
 
     <div class="bandeau-test" id="bandeauTest" hidden role="status">
@@ -1226,6 +1244,13 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
     </div>
 
     <form id="formEngagement" novalidate>
+      <!-- Clôture avant lancement. Un fieldset désactivé désactive TOUS les
+           champs qu'il contient, bouton d'envoi compris : c'est le navigateur
+           qui l'applique, pas un style. Il est désactivé dans le HTML livré,
+           et seul un serveur répondant collecte_demarree=true le rouvre.
+           Le serveur refuse de toute façon l'engagement de son côté : ceci
+           est la courtoisie visible, pas la serrure. -->
+      <fieldset id="clotureEngagement" class="cloture" disabled>
       <fieldset style="margin-top:1.4rem">
         <legend>Mon forfait mensuel <span class="req" aria-hidden="true">*</span></legend>
         <div class="forfaits">
@@ -1411,6 +1436,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
         </div>
         <p class="statut" id="statutEngagement" role="status" aria-live="polite"></p>
       </div>
+      </fieldset>
     </form>
 
     <div class="confirmation" id="confirmationEngagement" hidden tabindex="-1">
@@ -2382,6 +2408,7 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
           <label for="cObjet">Objet de ma question <span class="req" aria-hidden="true">*</span></label>
           <select id="cObjet" name="objet" required>
             <option value="">Choisissez dans la liste</option>
+            <option>Être prévenu de l'ouverture des adhésions</option>
             <option>Question sur le projet</option>
             <option>Question sur l'adhésion</option>
             <option>Référencement de ma dahira</option>
@@ -2448,7 +2475,8 @@ dialog.boite-aide form{display:flex; flex-direction:column; max-height:inherit}
   </details>
 </div>
       </div>
-      <a class="btn" href="#adherer">Adhérer au projet</a>
+      <a class="btn" href="#contact" data-prevenir="1" data-cta-adhesion
+         data-ouvert="Adhérer au projet">Être prévenu de l'ouverture</a>
     </div>
     <div class="pied-bas">
       <span>En partenariat avec la Fédération Ansaruddîne France</span>
@@ -3138,6 +3166,25 @@ async function chargerDonnees(){
       for(const id of ['bandeauDemo', 'avisDemo']){
         const el = document.getElementById(id);
         if(el) el.hidden = true;
+      }
+    }
+    // Le formulaire ne se rouvre que sur un « oui » explicite du serveur.
+    // Le mode test le rouvre aussi, sans quoi il serait impossible de
+    // vérifier le parcours avant le lancement : ces engagements-là partent
+    // marqués comme essais et n'entrent dans aucun total.
+    const cloture = document.getElementById('clotureEngagement');
+    if(cloture && ((d && d.collecte_demarree === true) || MODE_TEST_ACTIF)){
+      cloture.disabled = false;
+    }
+    // Les boutons d'appel retrouvent leur rôle : tant que c'est fermé ils
+    // mènent à « être prévenu », une fois ouvert ils mènent au formulaire.
+    // Le libellé d'origine voyage dans data-ouvert, pour qu'aucune chaîne
+    // ne soit inventée ici.
+    if(d && d.collecte_demarree === true){
+      for(const a of document.querySelectorAll('[data-cta-adhesion]')){
+        if(a.dataset.ouvert) a.textContent = a.dataset.ouvert;
+        a.setAttribute('href', '#adherer');
+        a.removeAttribute('data-prevenir');
       }
     }
   } catch(e){ console.error('statut de démonstration', e); }
@@ -4356,6 +4403,31 @@ const MODE_TEST_CONTACT = new URLSearchParams(location.search).get('test') === '
   };
   ouvrir();
   window.addEventListener('hashchange', ouvrir);
+})();
+
+/* =====================================================================
+   « ÊTRE PRÉVENU DE L'OUVERTURE »
+   Le lien mène au formulaire de contact et y choisit l'objet. Pas de
+   second formulaire, pas de seconde table : une demande de plus dans
+   les messages, que le bureau traite comme les autres.
+   ===================================================================== */
+(function prevenirOuverture(){
+  const OBJET = "Être prévenu de l'ouverture des adhésions";
+  document.addEventListener('click', (ev) => {
+    const lien = ev.target.closest('[data-prevenir]');
+    if(!lien) return;
+    const sel = document.getElementById('cObjet');
+    if(!sel) return;                       // le lien reste un simple ancrage
+    const choix = [...sel.options].find((o) => o.value === OBJET || o.text === OBJET);
+    if(choix){
+      sel.value = choix.value || choix.text;
+      sel.dispatchEvent(new Event('change', { bubbles:true }));
+    }
+    const msg = document.getElementById('cMessage');
+    if(msg && !msg.value.trim()){
+      msg.value = "Bonjour, je souhaite être prévenu(e) de l'ouverture des adhésions.";
+    }
+  });
 })();
 
 /* =====================================================================
