@@ -18,6 +18,7 @@ import {
   PROFILS_PARTENAIRE, OBJETS_PARTENARIAT, DOCUMENTS_PARTENARIAT,
   RYTHMES_PARTENARIAT, PREFERENCES_CONTACT, DEVISES_PARTENARIAT,
   MENTION_PARTENARIAT, MENTION_DOCUMENTS,
+  fauteAdresseDeTest, destinatairesSelonMode, sujetSelonMode, encartTest, enteteTest,
 } from './lib/commun.mjs';
 
 export const config = { path: '/api/partenariat' };
@@ -77,9 +78,14 @@ export default async (req) => {
   }
   if (!champs.contact_prenom) fautes.contact_prenom = 'Indiquez votre prénom.';
   if (!champs.contact_nom) fautes.contact_nom = 'Indiquez votre nom.';
+  const estTest = d.est_test === true;
   if (!estEmail(champs.email)) {
     fautes.email = 'Indiquez une adresse e-mail valide : c’est par là que nous vous répondrons.';
   }
+  // Mode test : l'accusé part à cette adresse ; elle doit donc figurer
+  // dans la liste autorisée côté serveur.
+  const fauteTest = fauteAdresseDeTest(estTest, champs.email);
+  if (!fautes.email && fauteTest) fautes.email = fauteTest;
   if (!objets.length) fautes.objets = 'Indiquez au moins l’objet de votre démarche.';
 
   // --- proposition financière. Aucun montant minimum : une prise de contact
@@ -154,7 +160,7 @@ export default async (req) => {
     consentement_donnees: true,
     consentement_version: VERSION_CONSENTEMENT,
     statut: 'Nouvelle demande',
-    est_test: d.est_test === true,
+    est_test: estTest,
     ip_hash,
   };
 
@@ -204,12 +210,17 @@ async function notifier(f) {
   // Uniquement les destinataires internes déjà configurés. Aucune adresse
   // n'est ajoutée ici, et la demande de partenariat n'inscrit personne aux
   // rappels mensuels.
-  const destAssoc = destinatairesAssociation();
+  const estTest = f.est_test === true;
+  // En mode test, le bureau ne reçoit rien : le message est détourné
+  // vers les adresses de test, et la liste vide bloque tout envoi.
+  const bureau = destinatairesSelonMode(estTest, destinatairesAssociation(), 'bureau');
+  const destAssoc = bureau.adresses;
   const taches = [];
   const nomComplet = `${f.contact_prenom} ${f.contact_nom}`.trim();
 
   if (destAssoc.length) {
     const corps = `
+      ${encartTest(estTest, 'bureau')}
       <p><strong>Nouvelle demande de partenariat.</strong> Aucun montant n'a été encaissé : il s'agit d'une intention à instruire.</p>
       <table cellpadding="4" style="font-size:14px">
         <tr><td style="color:#6b7d71">Référence</td><td><strong>${echapper(f.reference)}</strong></td></tr>
@@ -232,8 +243,9 @@ async function notifier(f) {
       <p style="font-size:13px;color:#6b7d71">Le suivi se fait dans la table <code>demandes_partenariat</code> : statut, montant confirmé et montant reçu y sont trois colonnes distinctes.</p>`;
     taches.push(journaliser(f, destAssoc.join(', '), 'partenariat_association', envoyer({
       destinataire: destAssoc,
-      sujet: `Partenariat — ${PROFILS_PARTENAIRE[f.profil] || f.profil} · ${f.organisme || nomComplet} (${f.reference})`,
-      texte: `Nouvelle demande de partenariat.\nRéférence : ${f.reference}\n`
+      sujet: sujetSelonMode(estTest, 'bureau',
+        `Partenariat — ${PROFILS_PARTENAIRE[f.profil] || f.profil} · ${f.organisme || nomComplet} (${f.reference})`),
+      texte: enteteTest(estTest, 'bureau') + `Nouvelle demande de partenariat.\nRéférence : ${f.reference}\n`
         + `${PROFILS_PARTENAIRE[f.profil] || f.profil} — ${f.organisme || '—'}\n`
         + `Contact : ${nomComplet} — ${f.email} ${f.telephone || ''}\n`
         + `Objet : ${listeLisible(f.objets, OBJETS_PARTENARIAT)}\n`
@@ -244,7 +256,13 @@ async function notifier(f) {
     })));
   }
 
+  if (!destAssoc.length && bureau.motif) {
+    taches.push(journaliser(f, '(aucun)', 'partenariat_association',
+      Promise.resolve({ envoye: false, motif: bureau.motif })));
+  }
+
   const corpsDemandeur = `
+    ${encartTest(estTest, 'personne')}
     <p>Bonjour ${echapper(f.contact_prenom)},</p>
     <p>Nous avons bien reçu votre démarche auprès de l'Association Connaissance et Savoir, et nous vous en remercions.</p>
     <p>Référence de votre demande : <strong>${echapper(f.reference)}</strong>.</p>
@@ -259,10 +277,17 @@ async function notifier(f) {
       ? `<p style="background:#EFE8DC;border-left:3px solid #1A6B3B;padding:10px 14px">${echapper(MENTION_DOCUMENTS)}</p>` : ''}
     <p style="font-size:13px;color:#6b7d71">${echapper(MENTION_PARTENARIAT)}</p>
     <p style="font-size:13px;color:#6b7d71">Vous n'êtes inscrit à aucune lettre d'information ni à aucun rappel mensuel.</p>`;
-  taches.push(journaliser(f, f.email, 'partenariat_demandeur', envoyer({
-    destinataire: f.email,
-    sujet: `Votre démarche est reçue — ${f.reference}`,
-    texte: `Bonjour ${f.contact_prenom},\n\n`
+  const personne = destinatairesSelonMode(estTest, [f.email], 'personne');
+  if (!personne.adresses.length) {
+    taches.push(journaliser(f, '(aucun)', 'partenariat_demandeur',
+      Promise.resolve({ envoye: false, motif: personne.motif || 'destinataire absent' })));
+    await Promise.allSettled(taches);
+    return;
+  }
+  taches.push(journaliser(f, personne.adresses[0], 'partenariat_demandeur', envoyer({
+    destinataire: personne.adresses[0],
+    sujet: sujetSelonMode(estTest, 'personne', `Votre démarche est reçue — ${f.reference}`),
+    texte: enteteTest(estTest, 'personne') + `Bonjour ${f.contact_prenom},\n\n`
       + `Nous avons bien reçu votre démarche auprès de l'Association Connaissance et Savoir.\n`
       + `Référence : ${f.reference}\n`
       + `Objet : ${listeLisible(f.objets, OBJETS_PARTENARIAT)}\n`

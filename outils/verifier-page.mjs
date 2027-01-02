@@ -558,10 +558,11 @@ setTimeout(() => {
       .every((id) => f.querySelector('#' + id));
   })());
   v('l’objet est une liste déroulante', d.getElementById('cObjet').tagName === 'SELECT');
-  v('elle propose les quatre objets demandés', (() => {
+  v('elle propose les objets demandés', (() => {
     const choix = [...d.querySelectorAll('#cObjet option')]
       .map((o) => o.textContent.trim()).filter((t) => !/Choisissez/.test(t));
-    return choix.join('|') === "Question sur le projet|Question sur l'adhésion|"
+    return choix.join('|') === "Être prévenu de l'ouverture des adhésions|"
+      + "Question sur le projet|Question sur l'adhésion|"
       + 'Référencement de ma dahira|Autre question';
   })(), [...d.querySelectorAll('#cObjet option')].map((o) => o.textContent.trim()).join(' · '));
   v('la liste de la page et celle du serveur concordent', (() => {
@@ -641,7 +642,100 @@ setTimeout(() => {
     domTest.window.document.getElementById('bandeauTest').hidden === false);
   v('il dit que l\'essai ne comptera pas', (() => {
     const t = domTest.window.document.getElementById('bandeauTest').textContent;
-    return /totaux publics/.test(t) && /suivi/.test(t) && /\?test=1/.test(t);
+    // Le bandeau ne renvoie plus à l'adresse : le mode se retient d'une
+    // page à l'autre, et c'est le bouton « Quitter » qui en sort.
+    return /totaux publics/.test(t) && /suivi/.test(t)
+        && /jauge/.test(t) && /aucun rappel/.test(t)
+        && /Quitter le mode test/.test(t);
+  })());
+  /* --- STATUT DE DÉMONSTRATION -----------------------------------
+     Le sens de la sécurité compte plus que la présence du bandeau : il
+     doit être visible SANS que rien ne s'exécute, et ne disparaître que
+     sur une réponse explicite du serveur. */
+  {
+    const d = dom.window.document;
+    const b = d.getElementById('bandeauDemo');
+    v('le bandeau de démonstration existe', Boolean(b));
+    // Le banc simule une campagne ouverte, donc le script lève le
+    // bandeau à juste titre. Le défaut se vérifie sur le HTML livré,
+    // avant qu'aucun script ne s'exécute : c'est ce que voit un
+    // visiteur dont le réseau est lent, et un robot d'indexation.
+    v('il est visible dans le HTML livré, avant tout script',
+      /<div class="bandeau-demo" id="bandeauDemo" role="note">/.test(html));
+    v('il dit que les adhésions ne sont pas ouvertes',
+      Boolean(b) && /adhésions ne sont pas encore ouvertes/i.test(b.textContent));
+    v('il dit quand la campagne démarre',
+      Boolean(b) && /février/i.test(b.textContent));
+    v('il annonce que le formulaire est désactivé',
+      Boolean(b) && /désactivé/i.test(b.textContent));
+    v('il n\'invite plus à s\'engager dès maintenant',
+      Boolean(b) && !/vous engager dès maintenant/i.test(b.textContent));
+    v('il offre une suite : être prévenu de l\'ouverture',
+      Boolean(b) && Boolean(b.querySelector('[data-prevenir]')));
+    v('il ne se ferme pas d\'un clic : ce n\'est pas une sollicitation',
+      Boolean(b) && b.querySelectorAll('button').length === 0);
+
+    const a = d.getElementById('avisDemo');
+    v('le même statut est rappelé là où l\'on s\'engage', Boolean(a));
+    v('ce rappel est visible lui aussi dans le HTML livré',
+      /<div class="avis-demo" id="avisDemo">/.test(html));
+    // Et la levée fonctionne : le banc répond collecte_demarree vrai.
+    v('une campagne déclarée ouverte lève bien les deux',
+      Boolean(b) && b.hidden === true && Boolean(a) && a.hidden === true);
+    v('il redit qu\'aucun paiement n\'est effectué',
+      Boolean(a) && /aucun paiement/i.test(a.textContent));
+
+    /* --- LA CLÔTURE DU FORMULAIRE -------------------------------
+       Le point qui compte : elle doit être dans le HTML livré, pas
+       posée par un script. Un visiteur dont le JavaScript ne part
+       pas doit trouver le formulaire déjà fermé. */
+    v('le formulaire d\'engagement est clos dans le HTML livré',
+      /<fieldset id="clotureEngagement" class="cloture" disabled>/.test(html));
+    v('la clôture enveloppe le bouton d\'envoi', (() => {
+      const cl = html.indexOf('id="clotureEngagement"');
+      const fin = html.indexOf('</form>', cl);
+      const btn = html.indexOf('id="btnEngagement"');
+      return cl > -1 && btn > cl && btn < fin;
+    })());
+    v('le formulaire reste consultable : il n\'est pas masqué',
+      !/\.cloture\[disabled\][^}]*display:\s*none/.test(html));
+    v('la réouverture est pilotée par la donnée',
+      /cloture\.disabled = false/.test(html)
+      && /collecte_demarree === true\) \|\| MODE_TEST_ACTIF/.test(html));
+
+    /* --- LE JOUR DE L'OUVERTURE ---------------------------------
+       Le banc répond collecte_demarree: true. Tout doit être revenu
+       à l'état normal, sans redéploiement ni intervention. */
+    v('à l’ouverture, le formulaire redevient actif',
+      d.getElementById('clotureEngagement').disabled === false);
+    v('les boutons d’appel retrouvent leur libellé', (() => {
+      const cta = [...d.querySelectorAll('[data-cta-adhesion]')];
+      return cta.length >= 3 && cta.every((a) => a.textContent.trim() === a.dataset.ouvert);
+    })());
+    v('et ils mènent de nouveau au formulaire', (() => {
+      const cta = [...d.querySelectorAll('[data-cta-adhesion]')];
+      return cta.length >= 3 && cta.every((a) => a.getAttribute('href') === '#adherer');
+    })());
+    v('plus aucun n’envoie vers « être prévenu »',
+      d.querySelectorAll('[data-cta-adhesion][data-prevenir]').length === 0);
+    v('le libellé d’origine vient du HTML, il n’est pas inventé', (() => {
+      const cta = [...d.querySelectorAll('[data-cta-adhesion]')];
+      return cta.every((a) => /Adhérer/.test(a.dataset.ouvert || ''));
+    })());
+
+    // Le bandeau ne doit se lever que sur collecte_demarree === true.
+    const src = html;
+    v('la levée est pilotée par la donnée, non par le code',
+      /collecte_demarree === true/.test(src));
+    v('aucune autre condition ne peut la lever',
+      (src.match(/bandeauDemo/g) || []).length === 2);
+  }
+
+  v('il indique comment revenir au mode normal', (() => {
+    const d = domTest.window.document;
+    const barre = d.getElementById('barreTest');
+    return Boolean(barre) && Boolean(d.getElementById('quitterTest'))
+        && /ne comptent pas dans le projet/.test(barre.textContent);
   })());
   v('il se voit avant le formulaire',
     d.getElementById('bandeauTest').compareDocumentPosition(d.getElementById('prenom'))
@@ -658,13 +752,13 @@ setTimeout(() => {
   console.log('\nLOGOS DES DEUX STRUCTURES');
   const logosHaut = [...d.querySelectorAll('.topbar img')].map((i) => i.getAttribute('src'));
   const logosBas  = [...d.querySelectorAll('footer .logos img')].map((i) => i.getAttribute('src'));
-  v('le logo ACS est en haut de page', logosHaut.some((s) => /logoacs/.test(s)));
+  v('le logo ACS est en haut de page', logosHaut.some((s) => /logo-acs/.test(s)));
   v('le logo FAF est en haut de page', logosHaut.some((s) => /logofaf/.test(s)));
   v('les deux logos sont côte à côte', (() => {
     const m = d.querySelector('.topbar .marques');
     return Boolean(m) && m.querySelectorAll('img').length === 2;
   })());
-  v('le logo ACS est en bas de page', logosBas.some((s) => /logoacs/.test(s)));
+  v('le logo ACS est en bas de page', logosBas.some((s) => /logo-acs/.test(s)));
   v('le logo FAF est en bas de page', logosBas.some((s) => /logofaf/.test(s)));
   v('les deux structures sont nommées en bas de page', (() => {
     const t = d.querySelector('footer .logos').textContent;

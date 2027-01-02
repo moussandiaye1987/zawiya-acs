@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hors connexion — Zawiya Cheikh Ibrahim Niasse</title>
+<meta name="description" content="Vous êtes hors connexion. Les pages déjà consultées restent lisibles ; les formulaires attendront le retour du réseau.">
+<meta name="robots" content="noindex, follow">
+<link rel="icon" href="/favicon.png" sizes="32x32">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#12321F">
+<style>
+:root{--pierre:#EFE8DC;--parchemin:#FBF8F2;--encre:#14301F;--encre-2:#4A6152;
+ --vert:#1E7A43;--ocre:#B4641E;--trait:rgba(20,48,31,.16)}
+@media (prefers-color-scheme:dark){:root{--pierre:#101F18;--parchemin:#16271E;--encre:#EDE6DA;
+ --encre-2:#A9BCAE;--vert:#63BC82;--ocre:#D79A52;--trait:rgba(237,230,218,.18)}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--pierre);
+ color:var(--encre);font-family:"Alegreya Sans",system-ui,sans-serif;padding:2rem 1rem;line-height:1.6}
+main{width:min(34rem,100%);background:var(--parchemin);border:1px solid var(--trait);
+ border-radius:3px;padding:clamp(1.6rem,5vw,2.4rem)}
+h1{font-family:"Marcellus",serif;font-weight:400;font-size:clamp(1.6rem,4.5vw,2.2rem);margin:0 0 .2rem}
+.etat{display:inline-flex;align-items:center;gap:.5rem;font-size:.82rem;letter-spacing:.06em;
+ text-transform:uppercase;color:var(--ocre);margin-bottom:1rem}
+.etat::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--ocre)}
+p{color:var(--encre-2);margin:0 0 1rem}
+ul{color:var(--encre-2);padding-left:1.1rem;margin:0 0 1.4rem}
+li{margin:.3rem 0}
+.avert{border-left:3px solid var(--ocre);background:rgba(180,100,30,.08);
+ padding:.8rem 1rem;color:var(--encre);font-size:.95rem;margin:0 0 1.4rem}
+a.bouton{display:inline-block;background:var(--vert);color:#FBF8F2;text-decoration:none;
+ padding:.8rem 1.3rem;border-radius:3px;min-height:44px}
+a.simple{color:var(--vert)}
+</style>
+</head>
+<body>
+<main>
+  <span class="etat">Hors connexion</span>
+  <h1>Votre téléphone n'a plus de réseau</h1>
+  <p>Le site reste consultable : les pages que vous avez déjà ouvertes
+  sont gardées sur l'appareil, avec leurs textes, leurs images et le
+  relevé d'identité bancaire.</p>
+
+  <p>Ce qui attend le retour du réseau :</p>
+  <ul>
+    <li>l'enregistrement d'un engagement&nbsp;;</li>
+    <li>le référencement d'une Dahira&nbsp;;</li>
+    <li>une proposition de partenariat ou un message&nbsp;;</li>
+    <li>les compteurs du projet, qui ne sont jamais gardés en mémoire.</li>
+  </ul>
+
+  <p class="avert">Les chiffres déjà affichés datent de votre dernière
+  visite connectée. Ils ne sont pas réactualisés hors connexion, et le
+  site vous le dira plutôt que de les présenter comme actuels.</p>
+
+  <p><a class="bouton" href="/">Revenir au site</a></p>
+  <p style="margin-top:1.2rem;font-size:.92rem">Une question&nbsp;?
+  <a class="simple" href="mailto:acs.kbf@gmail.com">acs.kbf@gmail.com</a></p>
+</main>
+<script>
+// Dès que le réseau revient, on retourne au site sans faire attendre.
+addEventListener('online', function(){ location.replace('/'); });
+</script>
+</body>
+</html>
